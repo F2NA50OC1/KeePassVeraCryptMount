@@ -36,6 +36,7 @@
 //          from the project name; author field "KeePassVeraCryptMount contributors" (the
 //          copyright line keeps every author, as the GPL requires); license GPL v3 or later
 //          (1.0.x: GPL v2 or later).
+//   2.0.1 (2026-12): version 2.0.1.0; the description names the update-check build (UPDATE_CHECK).
 // =================================================================================================
 
 using System.Reflection;
@@ -43,9 +44,14 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 // KeePass' Plugins dialog shows AssemblyTitle as the name, AssemblyDescription, AssemblyCompany
-// as the author and AssemblyFileVersion as the version.
+// as the author and AssemblyFileVersion as the version. KeePass' update check identifies the
+// plugin by AssemblyTitle and AssemblyFileVersion (version-info.txt must match both).
 [assembly: AssemblyTitle("KeePassVeraCryptMount")]
+#if UPDATE_CHECK
+[assembly: AssemblyDescription("Mounts VeraCrypt volumes with the password of a KeePass entry. Update-check build: KeePass asks GitHub for the current version")]
+#else
 [assembly: AssemblyDescription("Mounts VeraCrypt volumes with the password of a KeePass entry")]
+#endif
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("KeePassVeraCryptMount contributors")]
 [assembly: AssemblyProduct("KeePass Plugin")]
@@ -58,8 +64,8 @@ using System.Runtime.InteropServices;
 
 // Fixed version numbers (the old "1.0.*" produced a different version on every build).
 // Release checklist: docs/MAINTAINING.md.
-[assembly: AssemblyVersion("2.0.0.0")]
-[assembly: AssemblyFileVersion("2.0.0.0")]
+[assembly: AssemblyVersion("2.0.1.0")]
+[assembly: AssemblyFileVersion("2.0.1.0")]
 
 // Lets the separate test program check the internal logic. Has no effect in KeePass.
 [assembly: InternalsVisibleTo("KeePassVeraCryptMount.Tests")]

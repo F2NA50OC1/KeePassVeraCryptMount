@@ -1,5 +1,57 @@
 # Changelog
 
+## 2.0.1
+
+### Fixed
+
+* Windows retains `/q background` and omits `/secureDesktop n`. In 2.0.0, a VeraCrypt
+  process started by KeePass could stay in the tray and keep using the regular desktop
+  for later manual mounts. Those mounts now follow the saved Secure Desktop setting.
+  Linux and macOS keep `--background-task`.
+
+### Added
+
+* An optional update-check build. When KeePass checks for updates, it reads
+  [version-info.txt](../version-info.txt) from GitHub and reports whether a newer version
+  exists. The standard build gives KeePass no update address, as in 2.0.0. Both builds have
+  the same version and the same mount code; **Tools → Plugins** shows which one is loaded.
+  See [the update-check build](SECURITY-REVIEW.md#update-check-build).
+
+### Changed
+
+* The Auto-Type tooltip explains that unchecking it leaves the Windows plugin prompt on
+  the regular desktop. The status bar reports an attempt or a cancellation, not a result.
+  Messages that ask for manual password entry use neutral wording. The search in the
+  options dialog has its own message when it finds nothing. Unexpected errors in the options
+  dialog are shown as a message, as when mounting.
+* The documentation describes that a focus change during typing can still send a
+  keystroke to another window. See the
+  [Auto-Type precautions](../README.md#auto-type-and-focus-changes).
+
+### After updating
+
+Save work, dismount sensitive volumes and fully exit the old VeraCrypt tray instance once
+to clear the 2.0.0 override. See the [upgrade instructions](../README.md#upgrading-from-200).
+
+### Tests and packaging
+
+* Check the complete launch arguments with Auto-Type enabled and disabled.
+* The GUI tests verify that the other window can report input, including a single space.
+  They fail on unexpected text, missing results, conflicting reports or a nonzero exit.
+  The Windows test dialog detects edits in protected fields even before submission.
+  A focus switch is confirmed from a record of the active window, also when KeePass
+  takes the focus back right after the switch.
+* PLGX packaging works without a display with KeePass 2.62. Build errors now propagate.
+* `tools/build.sh` creates both builds. It stops if `version-info.txt` does not match the
+  plugin's name and version, or if the update address is missing from the update-check DLL
+  or present in the standard DLL. The update-check PLGX defines the symbol in every C#
+  file, as the DLL build does, so neither the spelling of a directive nor a new file can
+  change the selected build.
+* The logic tests check both the address and the plugin description against an
+  independently selected build. Substituting the other DLL fails the test.
+* The release checksum list covers the standard DLL, standard PLGX and update-check
+  ZIP. The ZIP includes separate checksums for its DLL and PLGX.
+
 ## 2.0.0
 
 First version after 1.0.7 (2017). Every finding behind these changes is described in
@@ -14,7 +66,7 @@ First version after 1.0.7 (2017). Every finding behind these changes is describe
 
 ### License
 
-* **GNU GPL version 3 or (at your option) any later version.** Up to 1.0.7 the plugin was
+* **GNU GPL version 3 or any later version.** Up to 1.0.7 the plugin was
   released under version 2 or any later version, which allows this. The original authors'
   copyright notices are kept (`LicenseInfo.txt`, top of every source file); `LICENSE` holds the
   GPL v3 text.

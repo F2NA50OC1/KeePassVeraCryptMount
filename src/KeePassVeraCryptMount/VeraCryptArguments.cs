@@ -36,20 +36,21 @@
 //   (Auto-Type) or by the user. The PIM is an argument (as in 1.0.x): the mount dialog's tool tip
 //   says so.
 //
-// ARGUMENTS (checked against VeraCrypt 1.26.31 in November 2026)
+// ARGUMENTS (checked against VeraCrypt 1.26.31 in December 2026)
 //   Windows (src/Mount/Mount.c, ExtractCommandLine; documentation "Command Line Usage"):
-//     /q background  [/secureDesktop n]  [/beep]  [/m ro] [/m ts] [/m rm] [/m "label=..."]
+//     /q background  [/beep]  [/m ro] [/m ts] [/m rm] [/m "label=..."]
 //     [/explore]  [/tc] or ([/pim N] [/hash KDF])  [/letter X]  /v VOLUME  [/k KEYFILE]...
 //     "/q background": no VeraCrypt main window; VeraCrypt shows only its password window and
-//     stays in the tray afterwards (same as 1.0.x). Side effect (Mount.c, OptionQuit:
-//     UsePreferences = FALSE): VeraCrypt does not load its preferences, so its own defaults
-//     apply, among them "no Secure Desktop" and "preserve timestamps"; the entry's options are
-//     passed explicitly.
-//     "/secureDesktop n" (VeraCrypt 1.20 and later, only with Auto-Type): the password window
-//     must be on the normal desktop, where KeePass can type. Without /q's side effect VeraCrypt's
-//     "Use Secure Desktop for password entry" preference would put it out of reach; passing it
-//     explicitly keeps Auto-Type working if VeraCrypt ever reads its preferences with /q.
-//     Without Auto-Type nothing is passed and VeraCrypt decides (currently: normal desktop).
+//     stays in the tray afterwards if its background task is enabled and not yet running (same
+//     as 1.0.x). Side effect (Mount.c, OptionQuit: UsePreferences = FALSE): VeraCrypt loads its
+//     preferences only after the mount, so the mount uses VeraCrypt's own defaults, among them
+//     "no Secure Desktop" (the password window is on the normal desktop, where KeePass can type)
+//     and "preserve timestamps"; the entry's options are passed explicitly.
+//     No /secureDesktop option (2.0.1): VeraCrypt keeps a command line option for as long as the
+//     process runs (Dlgcode.c, SecureDesktopDialogBoxParam, prefers it to the preference), and
+//     this VeraCrypt can stay in the tray. 2.0.0 passed "/secureDesktop n" with Auto-Type; later
+//     mounts started from that VeraCrypt then did not use the Secure Desktop. /pim, /hash and
+//     /beep also stay set in that VeraCrypt (as in 1.0.x).
 //   Linux/macOS (src/Main/CommandLineInterface.cpp):
 //     --background-task  [--mount-options=ro,ts]  [--explore]  [--truecrypt] or ([--pim=N]
 //     [--hash=KDF])  [--slot=N]  [--keyfiles=A,B]  VOLUME
@@ -59,8 +60,6 @@
 //   * TrueCrypt mode and RIPEMD-160: removed in VeraCrypt 1.26.7 -> clear message instead of
 //     VeraCrypt's "command line error".
 //   * Argon2 (/hash argon2id): VeraCrypt for Windows 1.26.30 or newer (KdfAlgorithms).
-//   * /secureDesktop exists since VeraCrypt 1.20 (with the Secure Desktop itself); it is only
-//     passed when the version is known (an unknown option makes VeraCrypt stop).
 //
 // HISTORY
 //   1.0.x: PwEntryExtension.ToVeraCryptArguments joined the raw entry strings into one command
@@ -69,6 +68,7 @@
 //          its own -k option and VeraCrypt used only one of them).
 //   2.0.0 (2026-11): this class; same options and order of meaning as 1.0.x, plus the version
 //          checks, the Argon2 / BLAKE2s KDF choices, and "/secureDesktop n" with Auto-Type.
+//   2.0.1 (2026-12): "/secureDesktop n" removed; the arguments are those of 1.0.7 again.
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
@@ -83,9 +83,6 @@ namespace KeePassVeraCryptMount
         /// <summary>VeraCrypt 1.26.7 removed TrueCrypt mode and RIPEMD-160.</summary>
         public static readonly Version LegacyRemovedIn = new Version(1, 26, 7);
 
-        /// <summary>VeraCrypt 1.20 added the Secure Desktop and the /secureDesktop option.</summary>
-        public static readonly Version SecureDesktopOptionSince = new Version(1, 20);
-
         /// <summary>VeraCrypt for Windows accepts labels of at most 32 characters.</summary>
         public const int MaxLabelLength = 32;
 
@@ -94,10 +91,9 @@ namespace KeePassVeraCryptMount
         /// <param name="keyFiles">Key file paths already resolved by <see cref="PathResolver"/>.</param>
         /// <param name="platform">Platform VeraCrypt runs on.</param>
         /// <param name="veraCryptVersion">Installed VeraCrypt version, or null if unknown.</param>
-        /// <param name="autoType">True if the plugin will type the password into VeraCrypt.</param>
         /// <exception cref="MountConfigurationException">A setting cannot be used; the message says why.</exception>
         public static List<string> Build(MountSettings settings, string volume, IList<string> keyFiles,
-            TargetPlatform platform, Version veraCryptVersion, bool autoType = false)
+            TargetPlatform platform, Version veraCryptVersion)
         {
             if (settings == null)
             {
@@ -162,9 +158,8 @@ namespace KeePassVeraCryptMount
                 }
             }
 
-            bool normalDesktop = autoType && veraCryptVersion != null && veraCryptVersion >= SecureDesktopOptionSince;
             return platform == TargetPlatform.Windows
-                ? BuildWindows(settings, volume, keyFiles, kdf, pim, label, driveLetter, normalDesktop)
+                ? BuildWindows(settings, volume, keyFiles, kdf, pim, label, driveLetter)
                 : BuildUnix(settings, volume, keyFiles, kdf, pim, driveLetter);
         }
 
@@ -185,18 +180,12 @@ namespace KeePassVeraCryptMount
         }
 
         private static List<string> BuildWindows(MountSettings s, string volume, IList<string> keyFiles,
-            KdfChoice kdf, int pim, string label, string driveLetter, bool normalDesktop)
+            KdfChoice kdf, int pim, string label, string driveLetter)
         {
             var args = new List<string>();
 
             args.Add("/q");
             args.Add("background");
-
-            if (normalDesktop)
-            {
-                args.Add("/secureDesktop"); // see the file header: Auto-Type needs the normal desktop
-                args.Add("n");
-            }
 
             if (s.Beep)
             {

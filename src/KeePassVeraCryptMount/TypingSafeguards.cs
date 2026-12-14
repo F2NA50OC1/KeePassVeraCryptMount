@@ -33,7 +33,7 @@
 //   * Integration.AutoTypeAbortOnWindows += "//^(?!<VeraCrypt window title>$).*$//": a KeePass
 //     regex filter that matches every window title EXCEPT the title of the verified VeraCrypt
 //     window; KeePass aborts (with its message "Auto-Type has been aborted, because the target
-//     window is disallowed by the application policy ...") as soon as another window is in front.
+//     window is disallowed by the application policy ...") when a different title matches.
 //   Both are KeePass 2.x options (KeePass source: App/Configuration/AceIntegration.cs), checked in
 //   Util/SendInputExt/SiEngineStd.cs ValidateState(), which runs before every key event.
 //
@@ -42,8 +42,13 @@
 //   starts typing. KeePass records its target window a few milliseconds later, when its typing
 //   engine starts. Without the title filter, a window switch exactly in that gap made KeePass type
 //   into the other window: in 1 of 13 stress-test runs on Linux (where each xdotool call takes
-//   ~10 ms) the whole password went to the other window. With the filter: 0 of 18 runs, not one
-//   character. The filter also stops typing if the focus changes in the middle of the password.
+//   ~10 ms) the whole password went to the other window. With the filter, none of 18 runs showed
+//   input in the other window; those runs could only see input that was followed by an Enter
+//   (corrected in 2.0.1). The filter also stops typing if the focus changes in the middle of the
+//   password. Titles are not unique and can be unavailable.
+//   Checking the window and delivering a key are separate operations: a key sent at the moment of
+//   a switch can still reach the other window. Linux test runs of 2.0.1 showed single characters
+//   there (SECURITY-REVIEW.md, Remaining risks).
 //
 // RESTORING (important)
 //   The user's own settings must never stay changed:
@@ -62,6 +67,7 @@
 //
 // HISTORY
 //   2.0.0 (2026-11): added.
+//   2.0.1 (2026-12): document the gap between a focus check and key delivery.
 // =================================================================================================
 
 namespace KeePassVeraCryptMount

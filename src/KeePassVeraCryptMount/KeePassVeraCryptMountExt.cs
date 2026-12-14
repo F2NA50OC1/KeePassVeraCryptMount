@@ -41,6 +41,13 @@
 //     settings. Implemented as a second, invisible context menu item that only carries the
 //     shortcut (WinForms processes shortcuts of invisible items of the list's context menu).
 //
+// UPDATE CHECK (update-check build only: compiled with UPDATE_CHECK, see docs/MAINTAINING.md)
+//   UpdateUrl gives KeePass the address of version-info.txt in the repository. KeePass reads that
+//   file when it checks for updates (Help > Check for Updates; at start, at most once a day, if
+//   that option is on in KeePass) and compares the version with this plugin's file version.
+//   The plugin itself sends nothing.
+//   The standard build does not override UpdateUrl, so KeePass has no address for the plugin.
+//
 // SAVING
 //   Mount settings are saved through SaveIfChanged only: nothing is written if nothing changed;
 //   otherwise a history backup is created first (like KeePass' own entry editor), then the entry is
@@ -56,6 +63,8 @@
 //          the database that contains the entry is used; all handlers removed on exit; no
 //          UpdateUrl (no server is contacted); unexpected exceptions are shown as a message
 //          instead of reaching KeePass; no icon of its own; the mount item always enabled.
+//   2.0.1 (2026-12): unexpected exceptions in the options dialog are also shown as a message;
+//          UpdateUrl in the update-check build.
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
@@ -76,7 +85,15 @@ namespace KeePassVeraCryptMount
         private MountMenuItemState mountMenuItemState;
         private MountController mountController;
 
-        // No SmallIcon and no UpdateUrl override: see the header above.
+        // No SmallIcon: see the header above.
+
+#if UPDATE_CHECK
+        // Update-check build only: see UPDATE CHECK in the header above.
+        public override string UpdateUrl
+        {
+            get { return "https://raw.githubusercontent.com/F2NA50OC1/KeePassVeraCryptMount/main/version-info.txt"; }
+        }
+#endif
 
         public override bool Initialize(IPluginHost host)
         {
@@ -235,9 +252,17 @@ namespace KeePassVeraCryptMount
 
         private void OnVeraCryptOptionsMenuItemClicked(object sender, EventArgs e)
         {
-            using (var optionsDialog = new VeraCryptOptionsForm(this.pluginHost))
+            try
             {
-                optionsDialog.ShowDialog(this.pluginHost.MainWindow);
+                using (var optionsDialog = new VeraCryptOptionsForm(this.pluginHost))
+                {
+                    optionsDialog.ShowDialog(this.pluginHost.MainWindow);
+                }
+            }
+            catch (Exception ex)
+            {
+                // Never let an unexpected error reach KeePass.
+                KeePassLib.Utility.MessageService.ShowWarning(LanguageTexts.MountErrorTitle, ex);
             }
         }
     }

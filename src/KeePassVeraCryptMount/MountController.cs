@@ -30,8 +30,7 @@
 //   2. Read the entry's settings; Auto-Type for this mount = the entry's mount setting AND
 //      Auto-Type enabled for the entry in KeePass              (MountSettings)
 //   3. Volume and key file paths -> absolute paths, files exist (PathResolver)
-//   4. Validated argument list for this platform/VeraCrypt; with Auto-Type it asks VeraCrypt
-//      for the normal desktop                                   (VeraCryptArguments)
+//   4. Validate arguments independently of Auto-Type.          (VeraCryptArguments)
 //      Any problem in 3-4: a message names it and VeraCrypt is not started.
 //   5. Auto-Type wanted but disabled for the entry in KeePass? Tell the user BEFORE VeraCrypt
 //      opens (so the message does not cover VeraCrypt's window), then continue without typing.
@@ -53,6 +52,7 @@
 //          PwEntryExtension.ToVeraCryptArguments (string concatenation, ShellExecute,
 //          WaitForInputIdle + blind auto-type, {DB_DIR} broken because no database was passed).
 //   2.0.0 (2026-11): rewritten as this class.
+//   2.0.1 (2026-12): Auto-Type no longer changes VeraCrypt's arguments (no /secureDesktop).
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
@@ -117,7 +117,7 @@ namespace KeePassVeraCryptMount
                 string volume = resolver.ResolveVolume(settings.Volume);
                 List<string> keyFiles = resolver.ResolveKeyFiles(settings.KeyFiles);
                 arguments = VeraCryptArguments.Build(settings, volume, keyFiles, Platform.Current,
-                    VeraCryptInfo.GetVersion(executable), autoType);
+                    VeraCryptInfo.GetVersion(executable));
             }
             catch (MountConfigurationException ex)
             {

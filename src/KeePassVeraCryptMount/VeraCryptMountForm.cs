@@ -48,6 +48,7 @@
 //          on Linux; a new icon handle was leaked each time the dialog opened.
 //   2.0.0 (2026-11): all of the above fixed; KDF list = VeraCrypt 1.26.31's list (KdfAlgorithms);
 //          Esc closes the dialog.
+//   2.0.1 (2026-12): list texts from LanguageTexts.
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
@@ -138,7 +139,7 @@ namespace KeePassVeraCryptMount
                 if (kdf == null)
                 {
                     // Keep an unknown stored value visible instead of silently replacing it.
-                    kdf = new KdfChoice(s.Kdf, "Unknown: " + s.Kdf, null, null, null, false);
+                    kdf = new KdfChoice(s.Kdf, LanguageTexts.UnknownKdfItemPrefix + s.Kdf, null, null, null, false);
                     this.PKCS5comboBox.Items.Add(kdf);
                 }
 

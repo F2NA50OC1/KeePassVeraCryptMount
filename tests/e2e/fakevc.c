@@ -5,6 +5,7 @@
 // must not type the volume password into it.
 // FAKEVC_MODE=pimfocus: the password dialog with the cursor in its PIM field - the plugin must not
 // type the password there (it waits for the cursor to be in the password field).
+// Record changes to forbidden fields even if the dialog is never submitted.
 // On OK: typed.txt = password field, pim.txt = PIM field. Control IDs as in VeraCrypt (fakevc.rc).
 #include <windows.h>
 #include <shellapi.h>
@@ -36,8 +37,12 @@ static INT_PTR CALLBACK DlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         if (g_pimfocus) { ShowWindow(GetDlgItem(h, IDC_PIM), SW_SHOW); SetFocus(GetDlgItem(h, IDC_PIM)); }
         else SetFocus(GetDlgItem(h, g_dialog == 1 ? IDC_PASSWORD : IDC_TOKEN_PASSWORD));
         SetForegroundWindow(h);
+        write_utf8(L"ready.txt", g_dialog == 2 ? L"tokenpin" : g_pimfocus ? L"pimfocus" : L"password", 0);
         return FALSE; /* focus set manually */
     case WM_COMMAND:
+        if (HIWORD(wp) == EN_CHANGE && lp && GetWindowTextLengthW((HWND)lp) > 0 &&
+            (LOWORD(wp) == IDC_PIM || LOWORD(wp) == IDC_TOKEN_PASSWORD || g_pimfocus))
+            write_utf8(L"unexpected.txt", L"input", 0);
         if (LOWORD(wp) == IDOK) {
             wchar_t pw[512] = {0};
             GetDlgItemTextW(h, g_dialog == 1 ? IDC_PASSWORD : IDC_TOKEN_PASSWORD, pw, 512);
@@ -53,6 +58,7 @@ static INT_PTR CALLBACK DlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 int WINAPI wWinMain(HINSTANCE hi, HINSTANCE hp, PWSTR cmd, int show) {
+    (void)hp; (void)cmd; (void)show;
     GetModuleFileNameW(NULL, g_dir, MAX_PATH);
     wchar_t *slash = wcsrchr(g_dir, L'\\'); if (slash) *slash = 0;
 
@@ -64,8 +70,16 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE hp, PWSTR cmd, int show) {
 
     wchar_t mode[32] = {0};
     GetEnvironmentVariableW(L"FAKEVC_MODE", mode, 32);
-    if (wcscmp(mode, L"nowindow") == 0) { Sleep(25000); return 0; }
-    if (wcscmp(mode, L"msgbox") == 0) { MessageBoxW(NULL, L"The volume is already mounted.", L"VeraCrypt", MB_OK | MB_ICONERROR); return 0; }
+    if (wcscmp(mode, L"nowindow") == 0) {
+        write_utf8(L"ready.txt", mode, 0);
+        Sleep(25000);
+        return 0;
+    }
+    if (wcscmp(mode, L"msgbox") == 0) {
+        write_utf8(L"ready.txt", mode, 0);
+        MessageBoxW(NULL, L"The volume is already mounted.", L"VeraCrypt", MB_OK | MB_ICONERROR);
+        return 0;
+    }
     if (wcscmp(mode, L"tokenpin") == 0) g_dialog = 2;
     if (wcscmp(mode, L"pimfocus") == 0) g_pimfocus = 1;
     DialogBoxParamW(hi, MAKEINTRESOURCEW(g_dialog), NULL, DlgProc, 0);

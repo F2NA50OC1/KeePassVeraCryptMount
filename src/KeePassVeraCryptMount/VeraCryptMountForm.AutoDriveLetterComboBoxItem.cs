@@ -29,13 +29,9 @@
 // slot).
 //
 // HISTORY
-//   1.0.x: this file, unchanged.
+//   1.0.x: this file; unchanged in 2.0.0.
+//   2.0.1 (2026-12): text from LanguageTexts; unused using directives removed.
 // =================================================================================================
-
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 
 namespace KeePassVeraCryptMount
 {
@@ -45,7 +41,7 @@ namespace KeePassVeraCryptMount
         {
             public override string ToString()
             {
-                return "<Auto Select>";
+                return LanguageTexts.AutoDriveLetterItem;
             }
         }
     }

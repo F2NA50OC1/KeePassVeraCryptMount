@@ -38,15 +38,16 @@
 //                        +-- timeout (plugin option, 10-60 s, default 10 s) --> Finish (nothing typed;
 //                                message only if a VeraCrypt window is still waiting)
 //
-// SAFETY LAYERS (why the password cannot end up in another program)
+// CHECKS BEFORE AND DURING AUTO-TYPE
 //   1. PasswordWindowProbe: the window belongs to the VeraCrypt process the plugin started, is the
-//      foreground window and (Windows) has the keyboard focus in an input field.
+//      foreground window and (Windows) has the keyboard focus in the password field.
 //   2. Stable for 2-3 consecutive checks (150 ms apart).
 //   3. OnFilterSend: KeePass raises AutoType.FilterSend right before sending the keys (the password
 //      is already in the sequence then); the probe runs again and the sequence is emptied if the
 //      window is no longer ready.
-//   4. TypingSafeguards: KeePass checks before every key that the active window did not change and
-//      still has the VeraCrypt window's title.
+//   4. TypingSafeguards asks KeePass to check the active window before each key event and
+//      restricts the title when available. Focus can change between checking and sending.
+//      A keystroke can reach a different window or field.
 //   5. Exactly one typing attempt per mount; nothing is retried, so a wrong password never loops.
 //
 // WHAT IS TYPED
@@ -63,6 +64,7 @@
 //          and does not mean that the password window is shown or focused; the password could go
 //          to another program (reproduced: it was typed into KeePass itself).
 //   2.0.0 (2026-11): this class.
+//   2.0.1 (2026-12): document the gap between a focus check and key delivery.
 //
 // NOTES FOR MAINTAINERS
 //   * Everything runs on the UI thread. PerformIntoCurrentWindow pumps messages (DoEvents), so other

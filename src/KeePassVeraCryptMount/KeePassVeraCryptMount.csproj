@@ -12,6 +12,9 @@
     The plugin has no embedded resources and no icon of its own; its few button icons are
     KeePass' own (Resources.cs).
     New source file? Add a Compile item here, then run tools/build.sh (see docs/MAINTAINING.md).
+    "-p:UpdateCheck=true" compiles the update-check build (symbol UPDATE_CHECK). KeePass does not
+    read DefineConstants, so tools/build.sh puts "#define UPDATE_CHECK" at the top of every C#
+    file in that build's .plgx.
   -->
   <PropertyGroup>
     <TargetFramework>net40</TargetFramework>
@@ -27,6 +30,7 @@
     <WarningLevel>4</WarningLevel>
     <!-- Path of the KeePass.exe to compile against (any KeePass 2.x); override with -p:KeePassExe=... -->
     <KeePassExe Condition="'$(KeePassExe)' == ''">$(MSBuildThisFileDirectory)..\..\lib\KeePass\KeePass.exe</KeePassExe>
+    <DefineConstants Condition="'$(UpdateCheck)' == 'true'">$(DefineConstants);UPDATE_CHECK</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>

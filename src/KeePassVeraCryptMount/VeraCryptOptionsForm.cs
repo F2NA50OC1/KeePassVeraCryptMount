@@ -36,12 +36,13 @@
 //          the original author's pages; a picture of the menu.
 //   2.0.0 (2026-11): wait time 10-60 s, search on Linux too, no links, no picture, no icon in
 //          the banner.
+//   2.0.1 (2026-12): texts from LanguageTexts; own message when the search finds nothing; the
+//          window is removed from KeePass' window list when it has closed (OnFormClosed).
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
 {
     using System;
-    using System.ComponentModel;
     using System.Drawing;
     using System.IO;
     using System.Windows.Forms;
@@ -72,8 +73,8 @@ namespace KeePassVeraCryptMount
             }
 
             this.tipRegistryButton.SetToolTip(this.btnRegistryResolve, Platform.IsUnix
-                ? "Find the VeraCrypt program in the usual folders and the PATH"
-                : "Find the installed VeraCrypt program");
+                ? LanguageTexts.FindExecutableToolTipUnix
+                : LanguageTexts.FindExecutableToolTip);
 
             BannerFactory.CreateBannerEx(this,
                 this.picBanner,
@@ -90,7 +91,7 @@ namespace KeePassVeraCryptMount
             if (Platform.IsUnix)
             {
                 this.ofdVeraCryptExecutable.FileName = "veracrypt";
-                this.ofdVeraCryptExecutable.Filter = "VeraCrypt program|veracrypt";
+                this.ofdVeraCryptExecutable.Filter = LanguageTexts.ExecutableFileFilterUnix;
             }
 
             this.OnVeraCryptPathTextChanged(this, e);
@@ -100,11 +101,11 @@ namespace KeePassVeraCryptMount
             base.OnLoad(e);
         }
 
-        protected override void OnClosing(CancelEventArgs e)
+        protected override void OnFormClosed(FormClosedEventArgs e)
         {
             GlobalWindowManager.RemoveWindow(this);
 
-            base.OnClosing(e);
+            base.OnFormClosed(e);
         }
 
         private void OnButtonOpenFileDialogClick(object sender, EventArgs e)
@@ -157,7 +158,7 @@ namespace KeePassVeraCryptMount
             }
             else
             {
-                KeePassLib.Utility.MessageService.ShowInfo(LanguageTexts.ExecutableMissing);
+                KeePassLib.Utility.MessageService.ShowInfo(LanguageTexts.ExecutableNotFoundBySearch);
             }
         }
     }

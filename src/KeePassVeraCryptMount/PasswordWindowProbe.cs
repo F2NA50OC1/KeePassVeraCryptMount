@@ -25,9 +25,8 @@
 // =================================================================================================
 // PasswordWindowProbe.cs - "is VeraCrypt's password window in front and ready for typing?"
 // -------------------------------------------------------------------------------------------------
-// Used by PendingAutoType (layers 1 and 3 of its safety layers). Every check starts from the
-// process ID of the VeraCrypt process the plugin started itself, so a window of another program
-// can never be taken for VeraCrypt's, whatever its title.
+// PendingAutoType checks the process ID and focus before starting Auto-Type. The recipient can
+// still change after a check. See TypingSafeguards for the checks during typing.
 //
 // WINDOWS (WindowsProbe; VeraCrypt source: src/Mount/Mount.rc IDD_PASSWORD_DLG, PasswordDlgProc)
 //   VeraCrypt's password window = a visible dialog box (class "#32770") of that process that has
@@ -36,7 +35,7 @@
 //   1.19 to 1.26.31 (src/Mount/Resource.h, src/Common/Resource.h).
 //   Ready = it is the foreground window and the keyboard focus (GetGUIThreadInfo) is in exactly
 //   that password field. VeraCrypt puts the focus there itself (PasswordDlgProc, WM_INITDIALOG).
-//   Ignored on purpose (nothing is typed while one of them has the focus):
+//   These are rejected as initial targets:
 //     * message boxes, e.g. "The volume is already mounted";
 //     * the security token PIN dialog (IDD_TOKEN_PASSWORD). With token key files and VeraCrypt's
 //       password cache, VeraCrypt can ask for the PIN before the password; typing the volume
@@ -44,9 +43,8 @@
 //     * the PIM field and every other control of the password dialog;
 //     * VeraCrypt's other windows (main window with its volume path field, Mount Options).
 //   Control IDs and class names are not translated, so this works for VeraCrypt in every language.
-//   VeraCrypt's Secure Desktop: mounts started by the plugin show the password window on the
-//   normal desktop (VeraCryptArguments: /q, and /secureDesktop n with Auto-Type). Should a window
-//   ever be on another desktop, it is not found and nothing is typed.
+//   With /q background, VeraCrypt 1.26.31 normally loads preferences after the requested
+//   mount. If a prompt is on a different desktop, the probe cannot verify it.
 //
 // LINUX (XDoToolProbe; xdotool is required by KeePass' Auto-Type on Linux anyway)
 //   A visible window whose _NET_WM_PID is that process must be both the active window (what the
@@ -63,6 +61,8 @@
 //          field and KDF list by their control IDs and requires the focus in the password field,
 //          so the token PIN dialog, the PIM field and VeraCrypt's other windows are never typed
 //          into.
+//   2.0.1 (2026-12): comments updated: no /secureDesktop option; these checks apply before typing
+//          starts, and the focus can change afterwards (TypingSafeguards).
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
@@ -82,7 +82,7 @@ namespace KeePassVeraCryptMount
         /// <summary>VeraCrypt shows a window, but it is not (yet) the active window ready for typing.</summary>
         FoundNotReady,
 
-        /// <summary>VeraCrypt's window is the active window and the cursor is in an input field.</summary>
+        /// <summary>VeraCrypt's window is the active window with the keyboard focus (Windows: in its password field).</summary>
         Ready,
 
         /// <summary>This system offers no way to check the active window.</summary>

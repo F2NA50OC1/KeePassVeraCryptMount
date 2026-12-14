@@ -23,10 +23,15 @@
 */
 
 // Tests for the KeePassVeraCryptMount plugin logic (command line building, quoting, settings,
-// path handling). Run:  mono KeePassVeraCryptMount.Tests.exe        (Linux)
-//                       KeePassVeraCryptMount.Tests.exe             (Windows)
+// path handling). Run:  mono KeePassVeraCryptMount.Tests.exe [standard|update-check]  (Linux)
+//                       KeePassVeraCryptMount.Tests.exe [standard|update-check]       (Windows)
 // Extra mode used by the end-to-end test script:
 //                       ... makedb <file.kdbx> <master password> <entry password> <volume> [autotype=0|1]
+//
+// HISTORY
+//   2.0.1 (2026-12): check complete launch arguments with Auto-Type on and off.
+//          Check the update address and description against the requested build.
+
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -53,6 +58,13 @@ namespace KeePassVeraCryptMount.Tests
                 return MakeTestDatabase(args);
             }
 
+            string expectedBuild = args.Length == 0 ? "standard" : args[0];
+            if (args.Length > 1 || (expectedBuild != "standard" && expectedBuild != "update-check"))
+            {
+                Console.Error.WriteLine("Usage: KeePassVeraCryptMount.Tests.exe [standard|update-check]");
+                return 2;
+            }
+
             Run("Windows quoting: fixed cases", WindowsQuotingFixed);
             Run("Windows quoting: random round trip (CommandLineToArgvW rules)", WindowsQuotingRandom);
             Run("Unix quoting: real round trip through Mono's process start", UnixQuotingRoundTrip);
@@ -72,9 +84,11 @@ namespace KeePassVeraCryptMount.Tests
             Run("Argon2 needs VeraCrypt 1.26.30+ on Windows", Argon2Version);
             Run("KDF list = VeraCrypt 1.26.31's list (names, order)", KdfListMatchesVeraCrypt);
             Run("Volume label rules (Windows only)", LabelRules);
-            Run("Normal desktop requested only for Auto-Type (Windows, VeraCrypt 1.20+)", SecureDesktopArgument);
+            Run("Windows keeps /q background and leaves desktop choice to VeraCrypt", WindowsLaunch);
+            Run("Unix keeps --background-task", UnixLaunch);
             Run("Timeout clamping", Timeouts);
             Run("Title filter used while typing", TitleFilter);
+            Run("Update address and description (" + expectedBuild + ")", () => UpdateAddress(expectedBuild == "update-check"));
 
             Console.WriteLine();
             Console.WriteLine("Passed: {0}   Failed: {1}", passed, failures);
@@ -224,7 +238,7 @@ namespace KeePassVeraCryptMount.Tests
         {
             "plain", "with space", "", " ", "trailing\\", "trailing space\\", "C:\\Program Files\\VeraCrypt\\",
             "quote\"inside", "\"", "\\\"", "\\\\\"", "a\\\\b", "tab\there", "ünïcødé €", "it's", "$HOME", "`cmd`",
-            "a;b&c|d>e<f", "--password=x", "/p", "label=My Data", "-k", "100%", "!bang", "*?[]", "~user", "#hash",
+            "a;b&c|d>e<f", "--password=x", "/p", "label=Data Volume", "-k", "100%", "!bang", "*?[]", "~user", "#hash",
             "\\\\server\\share\\v.hc",
         };
 
@@ -310,7 +324,7 @@ namespace KeePassVeraCryptMount.Tests
             s.ReadOnly = true;
             s.Timestamp = true;
             s.Removable = true;
-            s.Label = "My Data";
+            s.Label = "Data Volume";
             s.Explore = true;
             s.Pim = "485";
             s.Kdf = "HMAC-SHA-512";
@@ -324,11 +338,11 @@ namespace KeePassVeraCryptMount.Tests
                 TargetPlatform.Windows, new Version(1, 26, 31));
             SameList(new[]
             {
-                "/q", "background", "/beep", "/m", "ro", "/m", "ts", "/m", "rm", "/m", "label=My Data", "/explore",
+                "/q", "background", "/beep", "/m", "ro", "/m", "ts", "/m", "rm", "/m", "label=Data Volume", "/explore",
                 "/pim", "485", "/hash", "sha512", "/letter", "X", "/v", "C:\\Vol\\a b.hc", "/k", "C:\\k1", "/k", "D:\\k 2",
             }, args, "argument list");
 
-            Equal("/q background /beep /m ro /m ts /m rm /m \"label=My Data\" /explore /pim 485 /hash sha512 /letter X /v \"C:\\Vol\\a b.hc\" /k C:\\k1 /k \"D:\\k 2\"",
+            Equal("/q background /beep /m ro /m ts /m rm /m \"label=Data Volume\" /explore /pim 485 /hash sha512 /letter X /v \"C:\\Vol\\a b.hc\" /k C:\\k1 /k \"D:\\k 2\"",
                 CommandLine.Join(args, TargetPlatform.Windows), "command line");
         }
 
@@ -539,7 +553,7 @@ namespace KeePassVeraCryptMount.Tests
             var files = new HashSet<string>(existingFiles, StringComparer.OrdinalIgnoreCase);
             var dirs = new HashSet<string>(existingDirs ?? new string[0], StringComparer.OrdinalIgnoreCase);
             return new PathResolver(TargetPlatform.Windows, "C:\\Program Files\\KeePass Password Safe 2",
-                s => s.Replace("{DB_DIR}", "D:\\Safe").Replace("%USERPROFILE%", "C:\\Users\\me"),
+                s => s.Replace("{DB_DIR}", "D:\\Safe").Replace("%USERPROFILE%", "C:\\Users\\test"),
                 files.Contains, dirs.Contains, WindowsFullPath);
         }
 
@@ -547,7 +561,7 @@ namespace KeePassVeraCryptMount.Tests
         {
             var r = WindowsResolver(new[]
             {
-                "D:\\Safe\\vault.hc", "C:\\Program Files\\KeePass Password Safe 2\\portable.hc", "C:\\Users\\me\\key file.bin",
+                "D:\\Safe\\vault.hc", "C:\\Program Files\\KeePass Password Safe 2\\portable.hc", "C:\\Users\\test\\key file.bin",
                 "C:\\a b\\v.hc", "C:\\Program Files\\Containers\\up.hc",
             }, new[] { "C:\\Keys" });
 
@@ -562,7 +576,7 @@ namespace KeePassVeraCryptMount.Tests
             Throws<MountConfigurationException>(() => r.ResolveVolume("C:\\missing.hc"), "missing file");
             Throws<MountConfigurationException>(() => r.ResolveVolume("   "), "empty");
 
-            SameList(new[] { "C:\\Users\\me\\key file.bin", "C:\\Keys", "token://slot/1/file/k" },
+            SameList(new[] { "C:\\Users\\test\\key file.bin", "C:\\Keys", "token://slot/1/file/k" },
                 r.ResolveKeyFiles("%USERPROFILE%\\key file.bin; C:\\Keys ;;token://slot/1/file/k;"), "key files");
             Throws<MountConfigurationException>(() => r.ResolveKeyFiles("C:\\nokey.bin"), "missing key file");
             Check(r.ResolveKeyFiles("").Count == 0 && r.ResolveKeyFiles(null).Count == 0, "no key files");
@@ -685,32 +699,35 @@ namespace KeePassVeraCryptMount.Tests
             Check(KdfAlgorithms.All.Select(k => k.StoredValue.ToUpperInvariant()).Distinct().Count() == KdfAlgorithms.All.Length, "stored values unique");
         }
 
-        private static void SecureDesktopArgument()
+        private static void WindowsLaunch()
         {
-            var s = new MountSettings();
-            Func<List<string>, bool> asksNormalDesktop = a =>
+            const string volume = @"C:\background\test volume.hc";
+            foreach (bool enabled in new[] { false, true })
             {
-                int i = a.IndexOf("/secureDesktop");
-                return i >= 0 && i + 1 < a.Count && a[i + 1] == "n" && a.IndexOf("/secureDesktop", i + 1) < 0;
-            };
+                var settings = new MountSettings { AutoType = enabled };
+                foreach (Version version in new[] { null, new Version(1, 19), new Version(1, 20), new Version(1, 26, 31) })
+                {
+                    var args = VeraCryptArguments.Build(settings, volume, null, TargetPlatform.Windows, version);
+                    SameList(new[] { "/q", "background", "/v", volume }, args, "Windows, Auto-Type " + enabled);
+                }
+            }
+        }
 
-            List<string> at = VeraCryptArguments.Build(s, "C:\\v", null, TargetPlatform.Windows, new Version(1, 26, 31), true);
-            Check(asksNormalDesktop(at), "Auto-Type: /secureDesktop n: " + Show(at));
-            Check(asksNormalDesktop(VeraCryptArguments.Build(s, "C:\\v", null, TargetPlatform.Windows, new Version(1, 20, 0), true)), "1.20");
-            Check(!VeraCryptArguments.Build(s, "C:\\v", null, TargetPlatform.Windows, new Version(1, 26, 31), false).Contains("/secureDesktop"),
-                "no Auto-Type: VeraCrypt decides");
-            Check(!VeraCryptArguments.Build(s, "C:\\v", null, TargetPlatform.Windows, new Version(1, 19, 0), true).Contains("/secureDesktop"),
-                "1.19 does not know the option");
-            Check(!VeraCryptArguments.Build(s, "C:\\v", null, TargetPlatform.Windows, null, true).Contains("/secureDesktop"),
-                "unknown version: not passed (an unknown option stops VeraCrypt)");
-            Check(VeraCryptArguments.Build(s, "/v", null, TargetPlatform.Unix, null, true).All(a => a.IndexOf("secure", StringComparison.OrdinalIgnoreCase) < 0),
-                "Linux has no Secure Desktop");
+        private static void UnixLaunch()
+        {
+            const string volume = "/background/test volume.hc";
+            foreach (bool enabled in new[] { false, true })
+            {
+                var settings = new MountSettings { AutoType = enabled };
+                var args = VeraCryptArguments.Build(settings, volume, null, TargetPlatform.Unix, null);
+                SameList(new[] { "--background-task", volume }, args, "Unix, Auto-Type " + enabled);
+            }
         }
 
         private static void LabelRules()
         {
             Check(VeraCryptArguments.IsValidLabel("") && VeraCryptArguments.IsValidLabel(null), "no label");
-            Check(VeraCryptArguments.IsValidLabel("My Data") && VeraCryptArguments.IsValidLabel(new string('x', 32)), "normal / 32 characters");
+            Check(VeraCryptArguments.IsValidLabel("Data Volume") && VeraCryptArguments.IsValidLabel(new string('x', 32)), "normal / 32 characters");
             Check(!VeraCryptArguments.IsValidLabel(new string('x', 33)), "33 characters");
             Check(!VeraCryptArguments.IsValidLabel("a\"b") && !VeraCryptArguments.IsValidLabel("a\tb"), "quote / tab");
 
@@ -721,6 +738,23 @@ namespace KeePassVeraCryptMount.Tests
             List<string> unix = VeraCryptArguments.Build(s, "/v", null, TargetPlatform.Unix, null);
             Check(unix.All(a => !a.Contains("label")), "no label on Linux: " + Show(unix));
             Throws<MountConfigurationException>(() => VeraCryptArguments.Build(s, "C:\\v", null, TargetPlatform.Windows, null), "too long on Windows");
+        }
+
+        // ------------------------------------------------------------------ update check
+
+        // Take the expected build from the command line. A swapped DLL must fail.
+        private static void UpdateAddress(bool expectUpdates)
+        {
+            string expectedUrl = expectUpdates
+                ? "https://raw.githubusercontent.com/F2NA50OC1/KeePassVeraCryptMount/main/version-info.txt"
+                : null;
+            Equal(expectedUrl, new KeePassVeraCryptMountExt().UpdateUrl, "Unexpected update address");
+
+            var description = (System.Reflection.AssemblyDescriptionAttribute)Attribute.GetCustomAttribute(
+                typeof(KeePassVeraCryptMountExt).Assembly, typeof(System.Reflection.AssemblyDescriptionAttribute));
+            Check(description != null && description.Description.Contains("Update-check build") == expectUpdates
+                && description.Description.Contains("GitHub") == expectUpdates,
+                "The description in Tools > Plugins does not match the requested build");
         }
 
         // ------------------------------------------------------------------ test database for the end-to-end test

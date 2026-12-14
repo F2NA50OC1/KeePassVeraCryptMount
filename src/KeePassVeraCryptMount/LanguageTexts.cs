@@ -23,16 +23,20 @@
 */
 
 // =================================================================================================
-// LanguageTexts.cs - every text the plugin shows (menus, messages, status bar, tool tips)
+// LanguageTexts.cs - the texts the plugin code shows (menus, messages, status bar, tool tips, lists)
 // -------------------------------------------------------------------------------------------------
 // English only, as in 1.0.x. Texts with {0}/{1}/{2} are used with string.Format (invariant
 // culture). Status bar texts start with "VeraCrypt Mount:" so the user sees where they come from.
-// Line breaks are "\r\n" (KeePass message boxes on Windows and Mono).
+// Line breaks are "\r\n" (KeePass message boxes on Windows and Mono). The labels of the two dialogs
+// are in their designer files.
 //
 // HISTORY
 //   1.0.x: menu and banner texts (kept unchanged) and a few error messages.
 //   2.0.0 (2026-11): messages for every check of the new version; tool tips moved here from the
 //          designer .resx files.
+//   2.0.1 (2026-12): distinguish an Auto-Type attempt from a successful mount and explain
+//          what unchecking Auto-Type does on Windows; neutral wording for manual password entry;
+//          the remaining texts of the code moved here; own message for the options dialog's search.
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
@@ -97,7 +101,7 @@ namespace KeePassVeraCryptMount
 
         public const string WaitingForVeraCrypt = "VeraCrypt Mount: waiting for VeraCrypt's password window...";
 
-        public const string AutoTypeDone = "VeraCrypt Mount: Auto-Type done. If VeraCrypt still asks for the password, type it there yourself.";
+        public const string AutoTypeDone = "VeraCrypt Mount: Auto-Type attempted. Check VeraCrypt for the result.";
 
         public const string AutoTypeNoWindow =
             "VeraCrypt Mount: VeraCrypt did not show its password window in time, nothing was typed.";
@@ -106,26 +110,43 @@ namespace KeePassVeraCryptMount
             "VeraCrypt Mount: VeraCrypt finished without asking for a password, nothing was typed.";
 
         public const string AutoTypeCancelled =
-            "VeraCrypt Mount: auto-type cancelled, nothing was typed.";
+            "VeraCrypt Mount: Auto-Type cancelled. Check VeraCrypt before retrying.";
 
         public const string AutoTypeNotVerified =
             "The plugin did not type the password, because it could not confirm that VeraCrypt's " +
             "password window was the active window with the cursor in an input field.\r\n\r\n" +
-            "Please type the password into VeraCrypt yourself.\r\n\r\n" +
+            "Please type the password into VeraCrypt manually.\r\n\r\n" +
             "Possible reason: another window took the focus while VeraCrypt was starting.";
 
         public const string AutoTypeUnsupported =
             "The plugin did not type the password, because it cannot check which window is " +
             "active on this system (on Linux the 'xdotool' package is required).\r\n\r\n" +
-            "Please type the password into VeraCrypt yourself, or install xdotool.";
+            "Please type the password into VeraCrypt manually, or install xdotool.";
 
         public const string AutoTypeElevated =
-            "VeraCrypt Mount: VeraCrypt runs as administrator, so KeePass cannot type into it. Please type the password yourself.";
+            "VeraCrypt Mount: VeraCrypt runs as administrator, so KeePass cannot type into it. Please type the password manually.";
 
         public const string AutoTypeDisabledForEntry =
             "Auto-Type is disabled for this entry (or its group) in KeePass, so the plugin will " +
-            "not type the password. VeraCrypt opens next: please type the password there yourself, " +
+            "not type the password. VeraCrypt opens next: please type the password there manually, " +
             "or enable Auto-Type in the entry's \"Auto-Type\" tab.";
+
+        // --- options dialog ----------------------------------------------------------------------
+
+        public const string ExecutableNotFoundBySearch =
+            "VeraCrypt was not found in the usual places. Select the program with the browse button.";
+
+        public const string FindExecutableToolTip = "Find the installed VeraCrypt program";
+
+        public const string FindExecutableToolTipUnix = "Find the VeraCrypt program in the usual folders and the PATH";
+
+        public const string ExecutableFileFilterUnix = "VeraCrypt program|veracrypt";
+
+        // --- mount dialog lists ------------------------------------------------------------------
+
+        public const string AutoDriveLetterItem = "<Auto Select>";
+
+        public const string UnknownKdfItemPrefix = "Unknown: ";
 
         // --- tool tips ---------------------------------------------------------------------------
 
@@ -139,10 +160,11 @@ namespace KeePassVeraCryptMount
             "Do not add quotes, even if the label contains spaces.";
 
         public const string AutoTypeToolTip =
-            "Types the entry's password into VeraCrypt's password window, only after the plugin " +
-            "has confirmed that this window belongs to the VeraCrypt process it started.\r\n" +
-            "Sequence used: the entry's own Auto-Type sequence if it has one, otherwise {PASSWORD}{ENTER}.\r\n" +
-            "UNCHECK to type the password into VeraCrypt yourself.";
+            "Auto-Type starts only after the plugin checks that the active window belongs to the " +
+            "VeraCrypt process it started.\r\n" +
+            "KeePass uses the entry's Auto-Type sequence or {PASSWORD}{ENTER} if empty.\r\n" +
+            "Uncheck to type the password manually. On Windows, this does not enable Secure Desktop.\r\n" +
+            "For Secure Desktop, enable it in VeraCrypt and start the mount there.";
 
         public const string TrueCryptToolTip =
             "Mount a TrueCrypt volume. Only works with VeraCrypt 1.25.9 or older: " +

@@ -66,7 +66,6 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE hp, PWSTR cmd, int show) {
     LPWSTR *argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     write_utf8(L"argv.txt", L"", 0);
     for (int i = 1; i < argc; i++) { write_utf8(L"argv.txt", argv[i], 1); write_utf8(L"argv.txt", L"\n", 1); }
-    wchar_t pid[32]; swprintf(pid, 32, L"%lu", GetCurrentProcessId()); write_utf8(L"pid.txt", pid, 0);
 
     wchar_t mode[32] = {0};
     GetEnvironmentVariableW(L"FAKEVC_MODE", mode, 32);

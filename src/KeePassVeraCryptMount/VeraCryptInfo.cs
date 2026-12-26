@@ -33,11 +33,6 @@
 // VERSION (Windows only): the file version of VeraCrypt.exe (e.g. 1.26.31.0), used for the checks
 //   in VeraCryptArguments. If it is unknown (Linux, a copy without version information) the
 //   checks are skipped and VeraCrypt itself reports options it does not support.
-//
-// HISTORY
-//   1.0.x: Windows registry only (a regular expression over the command); Linux ran
-//          "/bin/sh -c 'which veracrypt'".
-//   2.0.0 (2026-11): rewritten.
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
@@ -70,12 +65,7 @@ namespace KeePassVeraCryptMount
             }
         }
 
-        /// <summary>
-        /// Looks for an installed VeraCrypt. Windows: machine-wide registration and the standard
-        /// installation folders first, then the per-user file association. Linux/macOS: the PATH
-        /// and the usual folders (the old version ran "/bin/sh -c 'which veracrypt'").
-        /// Returns an empty string if nothing was found.
-        /// </summary>
+        /// <summary>Looks for an installed VeraCrypt (see the file header). Empty if nothing was found.</summary>
         public static string FindExecutable()
         {
             try
@@ -99,7 +89,7 @@ namespace KeePassVeraCryptMount
         /// <summary>The VeraCrypt version on Windows (from the file version), otherwise null.</summary>
         public static Version GetVersion(string executable)
         {
-            if (Platform.IsUnix || !ExecutableExists(executable))
+            if (Platform.IsUnix)
             {
                 return null;
             }
@@ -158,7 +148,7 @@ namespace KeePassVeraCryptMount
                 }
             }
 
-            // Per-user association (merged view), like the old version did.
+            // Per-user association (merged view).
             yield return ExecutableFromCommand(ReadRegistryDefault(RegistryHive.ClassesRoot, @"VeraCryptVolume\Shell\open\command"));
         }
 
@@ -167,7 +157,7 @@ namespace KeePassVeraCryptMount
             string path = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
             foreach (string dir in path.Split(':'))
             {
-                if (dir.Length > 0 && dir.StartsWith("/", StringComparison.Ordinal))
+                if (dir.StartsWith("/", StringComparison.Ordinal))
                 {
                     yield return Path.Combine(dir, "veracrypt");
                 }

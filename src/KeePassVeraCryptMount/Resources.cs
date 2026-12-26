@@ -25,25 +25,16 @@
 // =================================================================================================
 // Resources.cs - the button icons of the dialogs: KeePass' own icons
 // -------------------------------------------------------------------------------------------------
-// The plugin ships no images and has no icon of its own: its menu items and the banners of its
-// dialogs show none, and KeePassVeraCryptMountExt does not override SmallIcon (KeePass' Plugins
-// dialog then shows its standard plugin icon). The few icons below are taken at run time from
-// KeePass' resource manager (IPluginHost.Resources; names from KeePass' Properties/Resources.resx,
-// present since at least KeePass 2.36):
+// The plugin ships no images. The few icons below are taken at run time from KeePass' resource
+// manager (IPluginHost.Resources; names from KeePass' Properties/Resources.resx, present since at
+// least KeePass 2.36):
 //   FolderIcon B16x16_Folder_Yellow_Open  "browse" buttons
 //   ReloadIcon B16x16_Reload_Page         "reload drive letters" button
 //   FindIcon   B16x16_XMag                "find VeraCrypt" button
 //   FormIcon   KeePass' own window icon   title bar of both dialogs
-// If a future KeePass renames an icon, it is simply missing: the button shows a short text
-// instead (FallbackText). Nothing fails.
+// If a future KeePass renames an icon, the button shows a short text instead (FallbackText).
 // Icons are fetched once and kept for the plugin's lifetime (KeePass loads a plugin once; its
 // resource manager would create a new bitmap on every call).
-//
-// HISTORY
-//   1.0.x: Resources.resx with VeraCrypt logos, a picture of the menu, a copy of a KeePass icon and
-//          two icons under non-commercial licenses (see LicenseInfo.txt).
-//   2.0.0 (2026-11): no images and no icon of its own; KeePass' icons on the small buttons only
-//          (neutral look, no licensing questions, nothing to keep up to date).
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
@@ -86,7 +77,7 @@ namespace KeePassVeraCryptMount
             {
                 try
                 {
-                    return (host != null && host.MainWindow != null) ? host.MainWindow.Icon : null;
+                    return host.MainWindow.Icon;
                 }
                 catch (System.Exception)
                 {
@@ -103,30 +94,27 @@ namespace KeePassVeraCryptMount
 
         private static Image FromKeePass(string name)
         {
-            lock (Cache)
+            Image image;
+            if (Cache.TryGetValue(name, out image))
             {
-                Image image;
-                if (Cache.TryGetValue(name, out image))
-                {
-                    return image;
-                }
-
-                try
-                {
-                    image = host != null ? host.Resources.GetObject(name) as Image : null;
-                }
-                catch (System.Exception)
-                {
-                    image = null;
-                }
-
-                if (image != null)
-                {
-                    Cache[name] = image;
-                }
-
                 return image;
             }
+
+            try
+            {
+                image = host.Resources.GetObject(name) as Image;
+            }
+            catch (System.Exception)
+            {
+                image = null;
+            }
+
+            if (image != null)
+            {
+                Cache[name] = image;
+            }
+
+            return image;
         }
     }
 }

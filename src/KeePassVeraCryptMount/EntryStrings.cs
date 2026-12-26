@@ -26,26 +26,17 @@
 // EntryStrings.cs - names of the entry fields that hold a volume's mount settings
 // -------------------------------------------------------------------------------------------------
 // COMPATIBILITY CONTRACT
-//   The names, and the value formats described in MountSettings, are the same as in 1.0.x:
-//   entries set up with 1.0.x work unchanged, and 1.0.x still reads entries saved by 2.0.0 (for the
-//   new KDF values see KdfAlgorithms). Never rename a field. A new setting needs a new field name,
-//   which older versions simply ignore.
+//   The names and the value formats (MountSettings) are those of version 1.0. Entries of version
+//   1.0.x work unchanged, and version 1.0.x can read entries saved by version 2.0 and later (for
+//   the KDF values added in 2.0.0 see KdfAlgorithms). Never rename a field. A new setting needs a
+//   new field name, which older versions ignore.
 //   The fields are ordinary custom string fields: visible in KeePass' entry editor (Advanced tab),
 //   saved in the database and kept in the entry's history like any other field.
-//
-// HISTORY
-//   1.0.0-1.0.7: these names. "veracrypt.option.silent" and "veracrypt.option.quit" are obsolete
-//                since 1.0.4; 2.0.0 removes them when it saves an entry.
-//   2.0.0 (2026-11): names unchanged; comments added.
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
 {
-    /// <summary>
-    /// Names of the custom string fields in which the plugin stores its settings inside a
-    /// KeePass entry. These names are unchanged since version 1.0 so that entries created with
-    /// older versions keep working. Do not rename them.
-    /// </summary>
+    /// <summary>Names of the entry's custom string fields. Do not rename them.</summary>
     internal static class EntryStrings
     {
         public const string Enabled = "veracrypt.enabled";

@@ -1,0 +1,7 @@
+{
+  "sdk": {
+    "version": "10.0.116",
+    "rollForward": "disable",
+    "errorMessage": "This project builds with .NET SDK 10.0.116 only, so that everyone gets the same DLL. Install that version, see docs/MAINTAINING.md (section 5)."
+  }
+}

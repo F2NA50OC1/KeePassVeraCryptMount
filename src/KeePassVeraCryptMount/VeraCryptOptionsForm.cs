@@ -30,14 +30,6 @@
 // OK is only enabled while the path points to an existing program. The "find" button looks in the
 // usual places (VeraCryptInfo.FindExecutable).
 // The dialog contains no links and opens no web pages.
-//
-// HISTORY
-//   1.0.x: the "find" button only looked in the registry (Windows); "Donate" and "Help" links to
-//          the original author's pages; a picture of the menu.
-//   2.0.0 (2026-11): wait time 10-60 s, search on Linux too, no links, no picture, no icon in
-//          the banner.
-//   2.0.1 (2026-12): texts from LanguageTexts; own message when the search finds nothing; the
-//          window is removed from KeePass' window list when it has closed (OnFormClosed).
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
@@ -59,6 +51,7 @@ namespace KeePassVeraCryptMount
             this.pluginHost = host;
 
             InitializeComponent();
+            Platform.FitToSystemFont(this);
 
             // Image buttons: short text if a KeePass icon is missing (see Resources).
             this.btnOpenFileDialog.Text = Resources.FallbackText(this.btnOpenFileDialog.Image, "...");
@@ -83,10 +76,7 @@ namespace KeePassVeraCryptMount
                 LanguageTexts.BannerOptionsDescriptionText);
 
             this.txtVeraCryptExecutable.Text = PluginOptions.GetExecutable(this.pluginHost);
-
-            int timeout = PluginOptions.GetAutoTypeTimeout(this.pluginHost);
-            timeout = Math.Max((int)this.numericAutoTypeTimeout.Minimum, Math.Min((int)this.numericAutoTypeTimeout.Maximum, timeout));
-            this.numericAutoTypeTimeout.Value = timeout;
+            this.numericAutoTypeTimeout.Value = PluginOptions.GetAutoTypeTimeout(this.pluginHost);
 
             if (Platform.IsUnix)
             {

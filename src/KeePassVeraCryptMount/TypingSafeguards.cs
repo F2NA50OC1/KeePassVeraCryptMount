@@ -40,17 +40,17 @@
 // WHY
 //   The plugin's own checks (PasswordWindowProbe, PendingAutoType.OnFilterSend) run before KeePass
 //   starts typing. KeePass records its target window a few milliseconds later, when its typing
-//   engine starts. Without the title filter, a window switch exactly in that gap made KeePass type
-//   into the other window: in 1 of 13 stress-test runs on Linux (where each xdotool call takes
-//   ~10 ms) the whole password went to the other window. With the filter, none of 18 runs showed
-//   input in the other window; those runs could only see input that was followed by an Enter
-//   (corrected in 2.0.1). The filter also stops typing if the focus changes in the middle of the
-//   password. Titles are not unique and can be unavailable.
-//   Checking the window and delivering a key are separate operations: a key sent at the moment of
-//   a switch can still reach the other window. Linux test runs of 2.0.1 showed single characters
-//   there (SECURITY-REVIEW.md, Remaining risks).
+//   engine starts. Without the title filter, a window that comes to the front in that gap would
+//   receive the whole password (observed once in 13 stress-test runs on Linux). The filter also
+//   stops typing if the focus changes in the middle of the password.
 //
-// RESTORING (important)
+// LIMITS
+//   Titles are not unique. If the title cannot be read, typing does not start.
+//   Checking the window and delivering a key are separate operations: a key sent at the moment of
+//   a switch can still reach the other window. With two-channel obfuscation, one of the keys is
+//   Ctrl+V, which pastes part of the password (docs/SECURITY-REVIEW.md, Remaining risks).
+//
+// RESTORING
 //   The user's own settings must never stay changed:
 //   * Restore() runs in the finally block right after typing (PendingAutoType.TypePassword).
 //   * KeePass processes window messages while typing (Application.DoEvents), so the user could
@@ -64,10 +64,6 @@
 //   Restore() is idempotent; Apply() restores a previous state first.
 //   There is no KeePass dialog for AutoTypeAbortOnWindows; it only exists in KeePass.config.xml
 //   (<Integration><AutoTypeAbortOnWindows><Window>...</Window>).
-//
-// HISTORY
-//   2.0.0 (2026-11): added.
-//   2.0.1 (2026-12): document the gap between a focus check and key delivery.
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
@@ -84,11 +80,12 @@ namespace KeePassVeraCryptMount
         private const string FilterPrefix = "//^(?!";
         private const string FilterSuffix = "$).*$//";
 
-        private static bool active;
         private static bool savedCancelOnWindowChange;
+
+        /// <summary>The filter in KeePass' configuration; null while the safeguards are off.</summary>
         private static string addedFilter;
 
-        /// <param name="titleFilter">Result of <see cref="BuildTitleFilter"/>; may be null (no title known).</param>
+        /// <param name="titleFilter">Result of <see cref="BuildTitleFilter"/>.</param>
         public static void Apply(string titleFilter)
         {
             Restore();
@@ -97,33 +94,21 @@ namespace KeePassVeraCryptMount
             savedCancelOnWindowChange = config.Integration.AutoTypeCancelOnWindowChange;
             config.CustomConfig.SetBool(MarkerKey, savedCancelOnWindowChange);
             config.Integration.AutoTypeCancelOnWindowChange = true;
-
-            if (!string.IsNullOrEmpty(titleFilter))
-            {
-                config.Integration.AutoTypeAbortOnWindows.Add(titleFilter);
-                addedFilter = titleFilter;
-            }
-
-            active = true;
+            config.Integration.AutoTypeAbortOnWindows.Add(titleFilter);
+            addedFilter = titleFilter;
         }
 
         public static void Restore()
         {
-            if (!active)
+            if (addedFilter == null)
             {
                 return;
             }
 
-            active = false;
             var config = KeePass.Program.Config;
             config.Integration.AutoTypeCancelOnWindowChange = savedCancelOnWindowChange;
-
-            if (addedFilter != null)
-            {
-                config.Integration.AutoTypeAbortOnWindows.Remove(addedFilter);
-                addedFilter = null;
-            }
-
+            config.Integration.AutoTypeAbortOnWindows.Remove(addedFilter);
+            addedFilter = null;
             config.CustomConfig.SetString(MarkerKey, null); // removes the marker
         }
 

@@ -1,19 +1,11 @@
 #!/usr/bin/env python3
-"""Puts the project's license header at the top of every C# source file and saves the files
-as UTF-8 with BOM and CRLF line endings.
+"""Keeps all C# source files in one format: license header at the top, UTF-8 with BOM, CRLF.
 
-Why: KeePass compiles a .plgx with the C# compiler of the .NET Framework on Windows. Without a
-BOM that compiler may read non-ASCII characters (e.g. the "e" with accent in the authors' names
-in AssemblyInfo.cs) in the Windows code page instead of UTF-8. CRLF is what Visual Studio and
-the original project use.
+KeePass compiles a .plgx with the C# compiler of the .NET Framework. Without a BOM, that compiler
+can read non-ASCII characters (as in the authors' names) in the Windows code page.
 
-Run from the repository root:   python3 tools/apply-headers.py
-tools/build.sh runs it with --check, which only reports files that would change (exit code 1).
-
-A file may start with:
-  * "// @@LICENSE@@"  - placeholder for new files; replaced by the header;
-  * an older license comment ("/* ... */" at the very top, mentioning the GPL) - replaced;
-  * the header itself - left as it is (the script is idempotent).
+  python3 tools/apply-headers.py           fix the files (adds a missing header)
+  python3 tools/apply-headers.py --check   only report files that would change (exit code 1)
 """
 import os
 import sys
@@ -43,49 +35,27 @@ HEADER = """/*
 */
 """
 
-PLACEHOLDER = "// @@LICENSE@@"
-FOLDERS = ["src", "tests"]
 
-
-def with_header(text):
-    body = text.replace("\r\n", "\n").lstrip("﻿")
-    stripped = body.lstrip()
-    if stripped.startswith(HEADER):
-        return stripped
-    if stripped.startswith(PLACEHOLDER):
-        rest = stripped[len(PLACEHOLDER):]
-    elif stripped.startswith("/*") and "*/" in stripped:
-        end = stripped.index("*/") + 2
-        comment = stripped[:end]
-        if "General Public License" not in comment and "GNU GPL" not in comment:
-            rest = "\n" + stripped  # some other comment: keep it
-        else:
-            rest = stripped[end:]
-    else:
-        rest = "\n" + stripped
-    return HEADER + "\n" + rest.lstrip("\n")
-
-
-def normalised(text):
-    text = text.replace("\r\n", "\n").rstrip("\n") + "\n"
-    return "﻿" + text.replace("\n", "\r\n")
+def formatted(text):
+    text = text.replace("\r\n", "\n").strip("\n") + "\n"
+    if not text.startswith(HEADER):
+        text = HEADER + "\n" + text
+    return text.replace("\n", "\r\n").encode("utf-8-sig")
 
 
 def main():
     check = "--check" in sys.argv[1:]
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     changed = []
-    for folder in FOLDERS:
+    for folder in ("src", "tests"):
         for directory, _, files in os.walk(os.path.join(root, folder)):
-            if os.sep + "obj" in directory or os.sep + "bin" in directory:
-                continue
             for name in sorted(files):
                 if not name.endswith(".cs"):
                     continue
                 path = os.path.join(directory, name)
                 with open(path, "rb") as f:
                     raw = f.read()
-                new = normalised(with_header(raw.decode("utf-8-sig"))).encode("utf-8")
+                new = formatted(raw.decode("utf-8-sig"))
                 if new != raw:
                     changed.append(os.path.relpath(path, root))
                     if not check:

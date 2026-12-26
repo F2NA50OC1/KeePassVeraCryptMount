@@ -1,5 +1,5 @@
-Plugin for KeePass Password Safe - The Open-Source Password Manager
 KeePassVeraCryptMount
+Plugin for KeePass Password Safe - The Open-Source Password Manager
 Copyright (C) 2015-2017 Frédéric Bourqui
 Copyright (C) 2026 KeePassVeraCryptMount contributors
 
@@ -22,23 +22,17 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 The full text of the license is in the file LICENSE.
 
--------------------------------License history-----------------------------
 
-KeePassTrueCryptMount and KeePassVeraCryptMount up to version 1.0.7 were released under the
-GNU General Public License, version 2 or any later version. Version 2.0.0 uses the permission
-to choose a later version: it is released under version 3 or any later version.
+License history
+
+KeePassTrueCryptMount, and KeePassVeraCryptMount up to version 1.0.7, were released under the GNU
+General Public License, version 2 or any later version. Version 2.0.0 and later use the permission
+to choose a later version: version 3 or any later version.
+
+The program was modified in 2026 (version 2.0.0 and later). docs/CHANGELOG.md lists the changes.
 
 
-References of other Authors and Artists.
+Images
 
--------------------------------Images--------------------------------------
-
-This plugin ships no images and has no icon of its own. The small buttons of its dialogs use
-KeePass' own icons, taken at run time from the KeePass installation.
-
--------------------------------History-------------------------------------
-
-Versions 1.0.x also contained VeraCrypt logos, a picture of the menu, button icons under
-non-commercial licenses and a file path regular expression from a Q&A site. Version 2.0.0
-removed all of them: the plugin has no icon of its own, its buttons use KeePass' icons,
-non-commercial licenses do not fit a GPL program, and the regular expression is no longer used.
+The plugin contains no images. The buttons of its dialogs show KeePass' own icons, taken at run
+time from the KeePass installation. The images of versions 1.0.x were removed in version 2.0.0.

@@ -31,17 +31,10 @@
 // Mount settings of a volume are NOT stored here but in the entry (EntryStrings).
 //
 // THE WAIT TIME
-//   1.0.x: how long Process.WaitForInputIdle waited before typing blindly (range 3-60 s, default
-//          3 s; the dialog saved the value with every OK, so most configurations contain 3000).
-//   2.0.0:   only the maximum wait for VeraCrypt's password window: the password is typed as soon
-//          as the window is ready, so a longer wait costs nothing. Range 10-60 s, default 10 s;
-//          older, smaller values are raised to 10 s, so that a slow VeraCrypt start (first start
-//          after boot, virus scanner) does not end with "nothing was typed".
-//   The value from the configuration file is always clamped (ClampTimeout), also if edited by hand.
-//
-// HISTORY
-//   1.0.x: CustomConfigKeys.cs + CustomConfigAccessor.cs (extension methods on IPluginHost).
-//   2.0.0 (2026-11): this class; same keys.
+//   The longest wait for VeraCrypt's password window. Typing starts as soon as the window is
+//   ready, so a longer value costs nothing. Range 10-60 s, default 10 s. Other values from the
+//   configuration file are raised or lowered to this range (ClampTimeout); version 1.0.x stored
+//   3 s by default, which is too short for a slow start of VeraCrypt.
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
@@ -63,35 +56,23 @@ namespace KeePassVeraCryptMount
 
         public static string GetExecutable(IPluginHost host)
         {
-            if (host == null)
-            {
-                return string.Empty;
-            }
-
             return (host.CustomConfig.GetString(KeyExecutable) ?? string.Empty).Trim();
         }
 
         public static void SetExecutable(IPluginHost host, string path)
         {
-            if (host != null)
-            {
-                host.CustomConfig.SetString(KeyExecutable, (path ?? string.Empty).Trim());
-            }
+            host.CustomConfig.SetString(KeyExecutable, path.Trim());
         }
 
         /// <summary>Always within [<see cref="MinTimeout"/>, <see cref="MaxTimeout"/>], whatever the config file says.</summary>
         public static int GetAutoTypeTimeout(IPluginHost host)
         {
-            long value = host != null ? host.CustomConfig.GetLong(KeyAutoTypeTimeout, DefaultTimeout) : DefaultTimeout;
-            return ClampTimeout(value);
+            return ClampTimeout(host.CustomConfig.GetLong(KeyAutoTypeTimeout, DefaultTimeout));
         }
 
         public static void SetAutoTypeTimeout(IPluginHost host, int value)
         {
-            if (host != null)
-            {
-                host.CustomConfig.SetLong(KeyAutoTypeTimeout, ClampTimeout(value));
-            }
+            host.CustomConfig.SetLong(KeyAutoTypeTimeout, ClampTimeout(value));
         }
 
         public static int ClampTimeout(long value)

@@ -31,42 +31,32 @@
 //
 //     Start --> [tick] --+-- database closed/locked, entry deleted ----------> Finish (nothing typed)
 //                        +-- probe Unsupported (Linux without xdotool) ------> Finish + message
-//                        +-- no VeraCrypt window, VeraCrypt process exited --> Finish (nothing typed)
-//                        +-- window found, not ready --> ask once to bring it to the front
-//                        +-- window Ready on 2 checks in a row (3 after the plugin activated it)
-//                        |       --> TypePassword() --> Finish
+//                        +-- no password window, VeraCrypt exited -----------> Finish (nothing typed)
+//                        +-- password window not ready --> ask once to bring it to the front
+//                        +-- window Ready on 2 checks in a row (3 after the plugin activated it) and
+//                        |       its title known --> TypePassword() --> Finish
 //                        +-- timeout (plugin option, 10-60 s, default 10 s) --> Finish (nothing typed;
 //                                message only if a VeraCrypt window is still waiting)
 //
 // CHECKS BEFORE AND DURING AUTO-TYPE
-//   1. PasswordWindowProbe: the window belongs to the VeraCrypt process the plugin started, is the
-//      foreground window and (Windows) has the keyboard focus in the password field.
+//   1. PasswordWindowProbe: the window belongs to the VeraCrypt process the plugin started, is its
+//      password window (Windows: control IDs, Linux: title) and is in the foreground; on Windows
+//      the keyboard focus is in the password field.
 //   2. Stable for 2-3 consecutive checks (150 ms apart).
 //   3. OnFilterSend: KeePass raises AutoType.FilterSend right before sending the keys (the password
 //      is already in the sequence then); the probe runs again and the sequence is emptied if the
 //      window is no longer ready.
-//   4. TypingSafeguards asks KeePass to check the active window before each key event and
-//      restricts the title when available. Focus can change between checking and sending.
-//      A keystroke can reach a different window or field.
+//   4. TypingSafeguards asks KeePass to check the active window and its title before each key. The
+//      focus can change between a check and the key, so a key can still reach another window.
 //   5. Exactly one typing attempt per mount; nothing is retried, so a wrong password never loops.
 //
 // WHAT IS TYPED
 //   The entry's own default Auto-Type sequence if it has one, otherwise "{PASSWORD}{ENTER}".
-//   Version 1.0.x wrote "{PASSWORD}{ENTER}" into every entry it configured (and switched on
-//   two-channel obfuscation); 2.0.0 no longer changes the entry's Auto-Type settings, but uses them
-//   (obfuscation is used if it is switched on in the entry's Auto-Type tab). KeePass window
-//   associations are not used: the sequence is passed explicitly (AutoType.PerformIntoCurrentWindow
-//   with a sequence, KeePass source Util/AutoType.cs).
+//   Two-channel obfuscation is used if it is switched on in the entry's Auto-Type tab. KeePass
+//   window associations are not used: the sequence is passed explicitly
+//   (AutoType.PerformIntoCurrentWindow with a sequence, KeePass source Util/AutoType.cs).
 //
-// HISTORY
-//   1.0.x: Process.WaitForInputIdle(timeout), then auto-type into whatever window was in front,
-//          then Thread.Sleep(1000) on the UI thread. WaitForInputIdle returns immediately on Mono
-//          and does not mean that the password window is shown or focused; the password could go
-//          to another program (reproduced: it was typed into KeePass itself).
-//   2.0.0 (2026-11): this class.
-//   2.0.1 (2026-12): document the gap between a focus check and key delivery.
-//
-// NOTES FOR MAINTAINERS
+// NOTES
 //   * Everything runs on the UI thread. PerformIntoCurrentWindow pumps messages (DoEvents), so other
 //     plugin code can run while IsTyping is true; MountController refuses a new mount then.
 //   * Finish() is idempotent and the only place that ends an operation.
@@ -103,8 +93,8 @@ namespace KeePassVeraCryptMount
         private readonly IPasswordWindowProbe probe;
         private readonly int timeoutMs;
         private readonly Stopwatch elapsed = new Stopwatch();
+        private readonly System.Windows.Forms.Timer timer = new System.Windows.Forms.Timer();
 
-        private System.Windows.Forms.Timer timer;
         private bool finished;
         private bool activationTried;
         private int readyChecks;
@@ -119,17 +109,9 @@ namespace KeePassVeraCryptMount
             this.entry = entry;
             this.database = database;
             this.process = process;
+            this.processId = process.Id;
             this.probe = probe;
             this.timeoutMs = timeoutMs;
-
-            try
-            {
-                this.processId = process.Id;
-            }
-            catch (InvalidOperationException)
-            {
-                this.processId = 0;
-            }
         }
 
         public event EventHandler Finished;
@@ -138,15 +120,8 @@ namespace KeePassVeraCryptMount
 
         public void Start()
         {
-            if (this.processId == 0)
-            {
-                this.Finish(LanguageTexts.AutoTypeNoWindow, null);
-                return;
-            }
-
-            this.SetStatus(LanguageTexts.WaitingForVeraCrypt);
+            MountController.SetStatus(this.host, LanguageTexts.WaitingForVeraCrypt);
             this.elapsed.Start();
-            this.timer = new System.Windows.Forms.Timer();
             this.timer.Interval = PollIntervalMs;
             this.timer.Tick += this.OnTick;
             this.timer.Start();
@@ -217,9 +192,12 @@ namespace KeePassVeraCryptMount
                 }
 
                 int required = this.activationTried ? RequiredReadyChecksAfterActivation : RequiredReadyChecks;
-                if (this.readyChecks >= required)
+                string titleFilter = this.readyChecks < required
+                    ? null
+                    : TypingSafeguards.BuildTitleFilter(this.probe.GetTitle(window));
+                if (titleFilter != null)
                 {
-                    this.TypePassword();
+                    this.TypePassword(titleFilter);
                     return;
                 }
             }
@@ -253,7 +231,7 @@ namespace KeePassVeraCryptMount
             }
         }
 
-        private void TypePassword()
+        private void TypePassword(string titleFilter)
         {
             this.timer.Stop();
             this.IsTyping = true;
@@ -266,7 +244,6 @@ namespace KeePassVeraCryptMount
 
             bool typed = false;
             Exception error = null;
-            string titleFilter = TypingSafeguards.BuildTitleFilter(this.probe.GetTitle(this.expectedWindow));
             AutoType.FilterSend += this.OnFilterSend;
             try
             {
@@ -309,7 +286,7 @@ namespace KeePassVeraCryptMount
         /// </summary>
         private void OnFilterSend(object sender, AutoTypeEventArgs e)
         {
-            if (e == null || !ReferenceEquals(e.Entry, this.entry))
+            if (!ReferenceEquals(e.Entry, this.entry))
             {
                 return;
             }
@@ -373,25 +350,14 @@ namespace KeePassVeraCryptMount
             }
 
             this.finished = true;
-            if (this.timer != null)
-            {
-                this.timer.Stop();
-                this.timer.Tick -= this.OnTick;
-                this.timer.Dispose();
-                this.timer = null;
-            }
-
-            try
-            {
-                this.process.Dispose(); // only releases the handle; VeraCrypt keeps running
-            }
-            catch (Exception)
-            {
-            }
+            this.timer.Stop();
+            this.timer.Tick -= this.OnTick;
+            this.timer.Dispose();
+            this.process.Dispose(); // only releases the handle; VeraCrypt keeps running
 
             if (!this.quiet)
             {
-                this.SetStatus(status);
+                MountController.SetStatus(this.host, status);
                 if (message != null)
                 {
                     MessageService.ShowWarning(LanguageTexts.MountErrorTitle, message);
@@ -402,17 +368,6 @@ namespace KeePassVeraCryptMount
             if (handler != null)
             {
                 handler(this, EventArgs.Empty);
-            }
-        }
-
-        private void SetStatus(string text)
-        {
-            try
-            {
-                this.host.MainWindow.SetStatusEx(text);
-            }
-            catch (Exception)
-            {
             }
         }
     }

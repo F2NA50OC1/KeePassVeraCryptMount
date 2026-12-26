@@ -1,3 +1,3 @@
 :
-KeePassVeraCryptMount:2.0.1
+KeePassVeraCryptMount:2.0.2
 :

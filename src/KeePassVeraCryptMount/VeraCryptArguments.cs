@@ -33,24 +33,22 @@
 // THE PASSWORD IS NEVER AN ARGUMENT
 //   VeraCrypt's /p (--password) would expose the password to every program of the same user that
 //   lists command lines, and to process logging tools. It is typed into VeraCrypt's password window
-//   (Auto-Type) or by the user. The PIM is an argument (as in 1.0.x): the mount dialog's tool tip
-//   says so.
+//   (Auto-Type) or by the user. The PIM is an argument; the mount dialog's tool tip says so.
 //
-// ARGUMENTS (checked against VeraCrypt 1.26.31 in December 2026)
+// ARGUMENTS (checked against VeraCrypt 1.26.31)
 //   Windows (src/Mount/Mount.c, ExtractCommandLine; documentation "Command Line Usage"):
 //     /q background  [/beep]  [/m ro] [/m ts] [/m rm] [/m "label=..."]
 //     [/explore]  [/tc] or ([/pim N] [/hash KDF])  [/letter X]  /v VOLUME  [/k KEYFILE]...
 //     "/q background": no VeraCrypt main window; VeraCrypt shows only its password window and
-//     stays in the tray afterwards if its background task is enabled and not yet running (same
-//     as 1.0.x). Side effect (Mount.c, OptionQuit: UsePreferences = FALSE): VeraCrypt loads its
-//     preferences only after the mount, so the mount uses VeraCrypt's own defaults, among them
-//     "no Secure Desktop" (the password window is on the normal desktop, where KeePass can type)
-//     and "preserve timestamps"; the entry's options are passed explicitly.
-//     No /secureDesktop option (2.0.1): VeraCrypt keeps a command line option for as long as the
-//     process runs (Dlgcode.c, SecureDesktopDialogBoxParam, prefers it to the preference), and
-//     this VeraCrypt can stay in the tray. 2.0.0 passed "/secureDesktop n" with Auto-Type; later
-//     mounts started from that VeraCrypt then did not use the Secure Desktop. /pim, /hash and
-//     /beep also stay set in that VeraCrypt (as in 1.0.x).
+//     stays in the tray afterwards if its background task is enabled and not yet running. Side
+//     effect (Mount.c, OptionQuit: UsePreferences = FALSE): VeraCrypt loads its preferences only
+//     after the mount, so the mount uses VeraCrypt's own defaults, among them "no Secure Desktop"
+//     (the password window is on the normal desktop, where KeePass can type) and "preserve
+//     timestamps"; the entry's options are passed explicitly.
+//     Do not add /secureDesktop: VeraCrypt keeps a command line option for as long as the process
+//     runs (Dlgcode.c, SecureDesktopDialogBoxParam, prefers it to the preference), and this
+//     VeraCrypt can stay in the tray, so later mounts started from it would be affected. /pim,
+//     /hash and /beep also stay set in that VeraCrypt.
 //   Linux/macOS (src/Main/CommandLineInterface.cpp):
 //     --background-task  [--mount-options=ro,ts]  [--explore]  [--truecrypt] or ([--pim=N]
 //     [--hash=KDF])  [--slot=N]  [--keyfiles=A,B]  VOLUME
@@ -60,15 +58,6 @@
 //   * TrueCrypt mode and RIPEMD-160: removed in VeraCrypt 1.26.7 -> clear message instead of
 //     VeraCrypt's "command line error".
 //   * Argon2 (/hash argon2id): VeraCrypt for Windows 1.26.30 or newer (KdfAlgorithms).
-//
-// HISTORY
-//   1.0.x: PwEntryExtension.ToVeraCryptArguments joined the raw entry strings into one command
-//          line string (quotes were only added around values with spaces, so a quotation mark in
-//          a path or label could change the command line; on Linux each key file was passed as
-//          its own -k option and VeraCrypt used only one of them).
-//   2.0.0 (2026-11): this class; same options and order of meaning as 1.0.x, plus the version
-//          checks, the Argon2 / BLAKE2s KDF choices, and "/secureDesktop n" with Auto-Type.
-//   2.0.1 (2026-12): "/secureDesktop n" removed; the arguments are those of 1.0.7 again.
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
@@ -95,16 +84,6 @@ namespace KeePassVeraCryptMount
         public static List<string> Build(MountSettings settings, string volume, IList<string> keyFiles,
             TargetPlatform platform, Version veraCryptVersion)
         {
-            if (settings == null)
-            {
-                throw new ArgumentNullException("settings");
-            }
-
-            if (string.IsNullOrEmpty(volume))
-            {
-                throw new MountConfigurationException(LanguageTexts.NoVolumeSpecified);
-            }
-
             bool newVeraCrypt = veraCryptVersion != null && veraCryptVersion >= LegacyRemovedIn;
             if (settings.TrueCryptMode && newVeraCrypt)
             {
@@ -150,12 +129,9 @@ namespace KeePassVeraCryptMount
 
             string driveLetter = MountSettings.NormalizeDriveLetter(settings.DriveLetter);
             CheckValue(volume);
-            if (keyFiles != null)
+            foreach (string keyFile in keyFiles)
             {
-                foreach (string keyFile in keyFiles)
-                {
-                    CheckValue(keyFile);
-                }
+                CheckValue(keyFile);
             }
 
             return platform == TargetPlatform.Windows
@@ -233,8 +209,8 @@ namespace KeePassVeraCryptMount
                     args.Add(pim.ToString(CultureInfo.InvariantCulture)); // never a leading 0 (octal in VeraCrypt)
                 }
 
-                string hash = kdf == null ? null : kdf.ArgumentFor(TargetPlatform.Windows);
-                if (!string.IsNullOrEmpty(hash))
+                string hash = kdf.ArgumentFor(TargetPlatform.Windows);
+                if (hash != null)
                 {
                     args.Add("/hash");
                     args.Add(hash);
@@ -250,13 +226,10 @@ namespace KeePassVeraCryptMount
             args.Add("/v");
             args.Add(volume);
 
-            if (keyFiles != null)
+            foreach (string keyFile in keyFiles)
             {
-                foreach (string keyFile in keyFiles)
-                {
-                    args.Add("/k");
-                    args.Add(keyFile);
-                }
+                args.Add("/k");
+                args.Add(keyFile);
             }
 
             return args;
@@ -301,8 +274,8 @@ namespace KeePassVeraCryptMount
                     args.Add("--pim=" + pim.ToString(CultureInfo.InvariantCulture));
                 }
 
-                string hash = kdf == null ? null : kdf.ArgumentFor(TargetPlatform.Unix);
-                if (!string.IsNullOrEmpty(hash))
+                string hash = kdf.ArgumentFor(TargetPlatform.Unix);
+                if (hash != null)
                 {
                     args.Add("--hash=" + hash);
                 }
@@ -314,7 +287,7 @@ namespace KeePassVeraCryptMount
                 args.Add("--slot=" + slot.ToString(CultureInfo.InvariantCulture));
             }
 
-            if (keyFiles != null && keyFiles.Count > 0)
+            if (keyFiles.Count > 0)
             {
                 // ONE comma separated list; a comma inside a name is written as ",,".
                 var sb = new StringBuilder();

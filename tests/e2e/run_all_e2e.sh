@@ -26,7 +26,7 @@ run() {
 
 # Tests run sequentially, each with its own disposable output directory.
 export ENTRY_DY=${ENTRY_DY:-62}
-for scenario in normal nowindow steal stealrand atoff; do
+for scenario in normal nowindow msgbox noactive notitle noxdotool steal stealrand atoff; do
     run linux dll "$scenario"
 done
 run linux plgx normal

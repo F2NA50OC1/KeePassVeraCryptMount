@@ -56,14 +56,18 @@ open_receiver() {
         fail "other window failed to start"
 }
 
-submit_receiver() {
+# Press Enter in the window with this title, so that its process reports the input and ends.
+submit_window() {
     # A chained 'key Return' would target the search result via XSendEvent, which
     # Zenity can ignore. Start a fresh xdotool command to type into the active window.
-    timeout 3s xdotool search --onlyvisible --name '^VICTIM$' windowactivate --sync ||
-        fail "could not activate the other window"
-    timeout 3s xdotool key Return || fail "could not submit the other window"
-    timeout 4s tail --pid="$VICTIM_PID" -s 0.1 -f /dev/null ||
-        fail "other window did not close after Enter"
+    timeout 3s xdotool search --onlyvisible --name "$1" windowactivate --sync ||
+        fail "could not activate the window: $1"
+    timeout 3s xdotool key Return || fail "could not submit the window: $1"
+    timeout 4s tail --pid="$2" -s 0.1 -f /dev/null || fail "window did not close after Enter: $1"
+}
+
+submit_receiver() {
+    submit_window '^VICTIM$' "$VICTIM_PID"
     wait "$VICTIM_PID" || fail "other window did not report its input"
     VICTIM_PID=""
 }
@@ -75,6 +79,15 @@ submit_receiver() {
 switch_focus() {
     local delay=0.05 other hex spy
     case "$SCENARIO" in
+        noactive)
+            # One second after the password window appeared, the active window is reported again.
+            timeout 10s xdotool search --sync --onlyvisible --name 'Enter password for .*test volume' >/dev/null ||
+                fail "password dialog missing"
+            sleep 1
+            [[ ! -s "$OUT/vc/typed.txt" ]] || fail "typed while no active window was reported"
+            rm "$OUT/vc/no-active-window"
+            return 0
+            ;;
         nowindow|steal|stealrand) ;;
         *) return 0 ;;
     esac
@@ -86,7 +99,7 @@ switch_focus() {
     case "$SCENARIO" in
         nowindow) delay=0.3 ;;
         steal|stealrand)
-            timeout 10s xdotool search --sync --onlyvisible --name 'Enter password for test volume' >/dev/null ||
+            timeout 10s xdotool search --sync --onlyvisible --name 'Enter password for .*test volume' >/dev/null ||
                 fail "password dialog missing"
             if [[ "$SCENARIO" == stealrand ]]; then
                 delay=$(python3 -c 'import random; print(round(random.uniform(0, 1.2), 3))')
@@ -111,6 +124,21 @@ capture_result() {
     sleep 14
     import -window root "$OUT/3_after.png" 2>/dev/null
     xdotool search --onlyvisible --name '.' getwindowname %@ 2>/dev/null | sort -u > "$OUT/windows.txt"
+    case "$PLATFORM/$SCENARIO" in
+        linux/notitle|linux/noxdotool|linux/atoff)
+            [[ ! -s "$OUT/vc/typed.txt" ]] || fail "unexpected Auto-Type"
+            if [[ "$SCENARIO" != atoff ]]; then
+                # Ctrl+C in a message box copies its text.
+                timeout 3s xdotool search --onlyvisible --name '^KeePass$' windowactivate --sync ||
+                    fail "message missing"
+                timeout 3s xdotool key ctrl+c
+                sleep 0.5
+                timeout 3s xsel --clipboard --output > "$OUT/message.txt" || fail "could not read the message"
+            fi
+            # Submit the prompt to see input that was not followed by an Enter.
+            submit_window 'Enter password for .*test volume' "$(<"$OUT/vc/pid.txt")"
+            ;;
+    esac
     if [[ -n "$VICTIM_PID" ]]; then
         submit_receiver
     fi
@@ -150,7 +178,27 @@ check_result() {
         linux/normal|wine/normal)
             [[ -s "$files/typed.txt" && $(<"$files/typed.txt") == "$SECRET" ]] || fail "password mismatch"
             ;;
-        linux/atoff|linux/nowindow|wine/nowindow|wine/msgbox|wine/tokenpin|wine/pimfocus)
+        linux/noactive)
+            [[ -s "$OUT/unanswered.txt" ]] || fail "active window not queried"
+            [[ -s "$files/typed.txt" && $(<"$files/typed.txt") == "$SECRET" ]] || fail "password mismatch"
+            ;;
+        linux/notitle)
+            [[ -s "$OUT/unanswered.txt" ]] || fail "window title not queried"
+            printf '\n' | cmp -s - "$files/typed.txt" || fail "unexpected Auto-Type"
+            grep -Fqs "could not confirm" "$OUT/message.txt" || fail "message about the password window missing"
+            ;;
+        linux/noxdotool)
+            printf '\n' | cmp -s - "$files/typed.txt" || fail "unexpected Auto-Type"
+            grep -Fqs "could not run 'xdotool'" "$OUT/message.txt" || fail "message about xdotool missing"
+            ;;
+        linux/atoff)
+            printf '\n' | cmp -s - "$files/typed.txt" || fail "unexpected Auto-Type"
+            ;;
+        linux/msgbox|wine/msgbox)
+            # The box records no input, but a space or Enter would have closed it.
+            grep -Fqsx VeraCrypt "$OUT/windows.txt" || fail "message box was closed"
+            ;;
+        linux/nowindow|wine/nowindow|wine/tokenpin|wine/pimfocus)
             [[ ! -s "$files/typed.txt" ]] || fail "unexpected Auto-Type"
             ;;
         linux/steal|linux/stealrand|wine/steal|wine/stealrand)

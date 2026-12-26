@@ -1,141 +1,140 @@
-# Maintaining KeePassVeraCryptMount
+# Maintainer guide
 
-For whoever looks after this plugin next. It explains how the plugin is put together, which
-rules keep old entries working and the password safe, and what to check when KeePass or
-VeraCrypt changes. Each source file starts with a header that covers its own details (what it
-does, why, its history). This document is the overview.
+How the plugin works, which rules protect existing entries and passwords, and how to build, test and
+release it. The comment at the top of each source file covers the details of that file.
 
-State described here: version 2.0.1, checked against KeePass 2.62 and VeraCrypt 1.26.31.
+Checked with KeePass 2.62 and VeraCrypt 1.26.31.
 
----
-
-## 1. What happens when the user clicks "Mount volume"
+## 1. What happens at "Mount volume"
 
 ```
-KeePassVeraCryptMountExt       menu item / Ctrl+M -> (optional) VeraCryptMountForm -> save
+KeePassVeraCryptMountExt       menu item or Ctrl+M -> (optional) VeraCryptMountForm -> save
         |
 MountController.Mount          1. VeraCrypt program present?           PluginOptions, VeraCryptInfo
-        |                      2. read the entry's settings             MountSettings (EntryStrings)
-        |                      3. paths -> absolute, files exist        PathResolver
-        |                      4. argument list, version checks         VeraCryptArguments, KdfAlgorithms
-        |                      5. start VeraCrypt (no shell)            CommandLine (quoting)
+        |                      2. read the entry's settings            MountSettings, EntryStrings
+        |                      3. absolute paths, files exist          PathResolver
+        |                      4. argument list, version checks        VeraCryptArguments, KdfAlgorithms
+        |                      5. start VeraCrypt                      CommandLine (quoting)
         v
-PendingAutoType                timer every 150 ms, KeePass stays responsive
+PendingAutoType                timer every 150 ms, KeePass stays usable
         |                      PasswordWindowProbe: is VeraCrypt's password window in front and ready?
-        |                      ready on 2-3 checks in a row -> type ONCE, else give up (nothing typed)
+        |                      ready on 2-3 checks in a row -> type once, otherwise type nothing
         v
 KeePass AutoType.PerformIntoCurrentWindow(entry, database, sequence)
                                FilterSend event: last check (PendingAutoType.OnFilterSend)
                                TypingSafeguards: KeePass checks the window before every key
 ```
 
-The password stays off the command line. `MountController` decides whether to request
-Auto-Type separately from building the launch arguments. With it disabled, the user
-enters the password. See [Windows launch order](SECURITY-REVIEW.md#why-the-launch-order-mattered).
+Auto-Type does not change the arguments. If it is off for the entry, the flow ends after step 5.
 
-## 2. Source files
+## 2. Files
 
-| File | Responsibility |
+| File | Content |
 |---|---|
-| `KeePassVeraCryptMountExt.cs` | Plugin class KeePass loads: menus, Ctrl+M, dialogs, saving entries, `UpdateUrl` of the update-check build. |
-| `MountController.cs` | One mount: checks, starting VeraCrypt, handing over to Auto-Type. |
-| `PendingAutoType.cs` | Waiting for the password window and typing once. Its header lists the checks before and during typing. |
-| `PasswordWindowProbe.cs` | Recognises VeraCrypt's password window (Windows: Win32 API, Linux: xdotool). |
-| `TypingSafeguards.cs` | KeePass options switched on only while typing, restored afterwards (also after a crash). |
-| `NativeMethods.cs` | Windows API declarations. |
-| `VeraCryptArguments.cs` | The validated argument list (Windows `/...`, Linux `--...`). |
-| `KdfAlgorithms.cs` | The PRF / KDF list: stored value, display name, VeraCrypt argument. |
-| `CommandLine.cs` | Quoting an argument list for Windows or Mono. |
-| `PathResolver.cs` | Placeholders, relative paths, existence checks. |
-| `MountSettings.cs` / `EntryStrings.cs` | The settings stored in the entry, and their field names. |
-| `PluginOptions.cs` | Global settings in KeePass.config.xml. |
-| `VeraCryptInfo.cs` | Finding VeraCrypt and reading its version. |
-| `VeraCryptMountForm*.cs`, `VeraCryptOptionsForm*.cs` | The two dialogs. |
-| `MountMenuItemState.cs`, `LogicalDriveLetters.cs`, `Platform.cs`, `Resources.cs`, `LanguageTexts.cs` | Helpers, KeePass' button icons, texts. |
-| `tests/KeePassVeraCryptMount.Tests` | Logic tests (no KeePass window needed). |
-| `tests/e2e` | End-to-end tests with the real KeePass and a fake VeraCrypt (Linux and Wine). |
-| `tools/plgx.py`, `tools/apply-headers.py` | PLGX inspection; license header / encoding of the sources. |
-| `version-info.txt` (repository root) | Name and version KeePass reads for the update-check build ([section 5](#two-builds-from-one-source)). |
+| `KeePassVeraCryptMountExt.cs` | Plugin class that KeePass loads: menus, Ctrl+M, dialogs, saving entries, `UpdateUrl` of the update-check build |
+| `MountController.cs` | One mount: checks, start of VeraCrypt, handover to Auto-Type |
+| `PendingAutoType.cs` | Waits for the password window and types once |
+| `PasswordWindowProbe.cs`, `NativeMethods.cs` | Recognize VeraCrypt's password window (Windows: control IDs, Linux: title, through `xdotool`) |
+| `TypingSafeguards.cs` | KeePass options that are switched on only while typing |
+| `VeraCryptArguments.cs`, `KdfAlgorithms.cs`, `CommandLine.cs` | Argument list, PRF / KDF list, quoting |
+| `PathResolver.cs` | Placeholders, relative paths, existence checks |
+| `MountSettings.cs`, `EntryStrings.cs` | Settings stored in the entry, and their field names |
+| `PluginOptions.cs` | Plugin options in `KeePass.config.xml` |
+| `VeraCryptInfo.cs` | Finds VeraCrypt and reads its version |
+| `VeraCryptMountForm*.cs`, `VeraCryptOptionsForm*.cs` | The two dialogs |
+| `Platform.cs` | Windows or Linux; size of the dialogs on Linux |
+| `MountMenuItemState.cs`, `LogicalDriveLetters.cs`, `Resources.cs`, `LanguageTexts.cs` | Helpers, button icons, texts |
+| `tests/KeePassVeraCryptMount.Tests` | Logic tests |
+| `tests/e2e` | GUI tests with the real KeePass and a fake VeraCrypt |
+| `tools/build.sh` | Release build |
+| `tools/plgx.py`, `tools/apply-headers.py` | Lists the content of a PLGX; checks license header and encoding of the sources |
+| `version-info.txt` | Name and version that KeePass reads for the update-check build |
+| `global.json` | .NET SDK version of all builds |
 
-## 3. Rules that must not be broken
+## 3. Rules
 
-**Compatibility (entries and settings of existing users)**
+### Compatibility
 
-* Entry field names in `EntryStrings.cs` and their value formats (see `MountSettings.cs`) are the
-  same as in 1.0.x. Never rename a field or change a format; a new setting gets a new field.
-* KDF values stored in entries (`KdfAlgorithms.StoredValue`) never change; new ones are added.
-* Global option keys in `PluginOptions.cs` stay the same.
-* Assembly name, namespace and class name `KeePassVeraCryptMount.KeePassVeraCryptMountExt`
-  (KeePass finds the plugin by these names).
-* The entry's own Auto-Type settings are read, never changed by the plugin.
+* Never rename an entry field (`EntryStrings.cs`), a stored KDF value (`KdfAlgorithms.StoredValue`) or
+  a plugin option (`PluginOptions.cs`), and never change its format. A new setting gets a new name.
+* KeePass finds the plugin by its names: assembly and namespace `KeePassVeraCryptMount`, class
+  `KeePassVeraCryptMountExt`.
+* Read the entry's Auto-Type settings, but never change them.
 
-**Security**
+### Security
 
-* Never pass the password on VeraCrypt's command line (`/p`, `--password`): other programs can
-  read command lines.
-* Keep `/q background` on Windows and `--background-task` on Linux and macOS.
-  Never pass a desktop override. It can affect later manual prompts in the same process.
-* Expand only path placeholders and environment variables in paths
-  (`MountController.ExpandPlaceholders`), never field references such as `{PASSWORD}`.
-* Every value that goes to VeraCrypt is validated in `VeraCryptArguments` / `PathResolver`, and
-  quoted by `CommandLine`. No shell is used.
-* Check the launched process and focus on consecutive polls and again at `FilterSend`.
-  Attempt Auto-Type once. Stop on a failed check. A focus change between a successful
-  check and key delivery can send input to another window. Record any such failure.
-* Every temporary change to the user's KeePass settings is undone (`TypingSafeguards`).
+* Never pass the password on VeraCrypt's command line (`/p`, `--password`). Other programs can read
+  command lines.
+* Expand only path placeholders and environment variables, never field references such as
+  `{PASSWORD}`.
+* Check and quote every value that goes to VeraCrypt. Use no shell.
+* Keep `/q background` on Windows and `--background-task` on Linux and macOS. Pass no
+  `/secureDesktop`: it stays set for later mounts.
+* Start typing only in VeraCrypt's password window, after checks in a row and again at `FilterSend`,
+  and only with a known window title, which KeePass then checks before every key.
+* Type once per mount. Stop at a failed check.
+* Enter the password only through KeePass Auto-Type, not directly into VeraCrypt's field (for example
+  with `WM_SETTEXT`). The entry's sequence and two-channel obfuscation work only with Auto-Type.
+* Undo every temporary change to the user's KeePass settings (`TypingSafeguards`).
 
-**Simplicity and neutrality**
+### Scope
 
-* The plugin offers the mount options of 1.0.x plus the current KDF list. Rarely used VeraCrypt
-  options were left out on purpose: each one is another way to misconfigure a mount.
-* The standard build supplies no update address to KeePass; only the update-check build
-  compiles the public repository address into the plugin (both PLGX packages contain the
-  shared source). Neither build opens web pages or generates or sends an installation
-  identifier.
-* The assembly GUID is derived from the project name
-  (`uuid5(NAMESPACE_DNS, "KeePassVeraCryptMount")`), the solution's project GUIDs likewise.
-  The DLL is built deterministically (no time stamps, no paths). In the `.plgx`, `tools/build.sh`
-  removes the creation time KeePass writes. KeePass gives every package a new file ID, which must
-  stay unique per build because KeePass names its compiled-plugin cache after it (a fixed ID
-  would make KeePass keep running an old cached version after an update). KeePass also stores
-  the files in directory order and compresses them with the runtime's GZip, so packages built
-  on other systems can differ in file order and compressed bytes; the files inside are identical.
-  The ZIP of the update-check build stores a fixed date for every file.
+* The plugin offers the mount options of 1.0.x and the current KDF list. Each further option is
+  another way to misconfigure a mount.
+* Only the update-check build contains an active update address. Neither build opens web pages or
+  sends an identifier.
+
+### Reproducible files
+
+* The DLL is deterministic, without time or path. The GUIDs of the project are derived from names
+  (`uuid5(NAMESPACE_DNS, "KeePassVeraCryptMount")` for the assembly).
+* `tools/build.sh` removes the creation time from the PLGX and gives the files in the ZIP a fixed
+  date.
+* KeePass gives every PLGX a new ID. Do not replace it with a fixed one: KeePass names its cache of
+  compiled plugins after this ID and would keep running an old version.
+* Links in `docs/SECURITY.md` start with a slash (`/docs/CHANGELOG.md`). GitHub also shows this file
+  on its Security page and resolves other links there from the top folder.
 
 ## 4. Build constraints
 
-* **C# 5 and .NET Framework 4.0.** KeePass on Windows compiles a `.plgx` with the C# 5 compiler
-  of the .NET Framework. `LangVersion` 5 in the project makes `dotnet build` refuse newer syntax.
-* **Every file listed explicitly** in `KeePassVeraCryptMount.csproj` (Compile items, no
-  wildcards). KeePass' PLGX loader reads only the explicit Compile, EmbeddedResource and
-  Reference items and `AssemblyName`.
-* **Nothing outside the plugin folder.** KeePass 2.62 refuses a PLGX that contains paths like
-  `..\..\License.txt`; that broke 1.0.7. `tools/build.sh` packs the PLGX with KeePass itself
-  (`--plgx-create`) from a clean copy and fails if a stored path leaves the folder.
-* **No .resx files, no icon or images of its own.** Menu items and banners show no icon, and
-  `SmallIcon` is not overridden (KeePass' Plugins dialog then shows its standard plugin icon).
-  The few button icons are KeePass' own, taken from KeePass at run time (`Resources.cs`); the
-  project has no embedded resources.
-* **UTF-8 with BOM, CRLF** for all `.cs` files, and the license header at the top:
-  `python3 tools/apply-headers.py` fixes both; `tools/build.sh` checks it. `.gitattributes` keeps CRLF
-  in every checkout. New file: start it with the line `// @@LICENSE@@` and run the script.
-* **Minimum KeePass 2.36** (first version with `Integration.AutoTypeAbortOnWindows`, used by
-  `TypingSafeguards`). `tools/build.sh` writes it into the PLGX (`PLGX_MIN_KEEPASS`).
-* **Deterministic DLL**. Keep the source, compiler, SDK and references identical when
-  comparing checksums. A PLGX is compared by the files inside it (see section 3).
-  With .NET SDK 8.0.134 and KeePass 2.62, `tools/build.sh` reproduces the 2.0.0 and 2.0.1
-  release DLLs byte for byte.
+* **C# 5 and .NET Framework 4.0.** On Windows, KeePass compiles a PLGX with the C# 5 compiler of the
+  .NET Framework. `LangVersion` 5 makes `dotnet build` refuse newer syntax.
+* **Every source file is listed** in `KeePassVeraCryptMount.csproj`, without wildcards. KeePass reads
+  only the Compile, EmbeddedResource and Reference items and `AssemblyName`.
+* **No paths outside the plugin folder.** KeePass 2.62 refuses such a PLGX. `tools/build.sh` checks it.
+* **No `.resx` files and no images.** The button icons are KeePass' own (`Resources.cs`).
+* **UTF-8 with BOM, CRLF and the license header** in all `.cs` files. `python3 tools/apply-headers.py`
+  adds what is missing, `--check` only reports it. `.gitattributes` keeps CRLF in every checkout.
+* **KeePass 2.36 or newer**, the first version with `AutoTypeAbortOnWindows` (`TypingSafeguards`).
+  `tools/build.sh` writes it into the PLGX.
+* **Fixed .NET SDK version.** With KeePass 2.62, `tools/build.sh` reproduces the release DLLs byte for
+  byte with SDK 10.0.116 for 2.0.2 and SDK 8.0.134 for 2.0.0 and 2.0.1. A PLGX is compared by the
+  files inside it (`python3 tools/plgx.py list FILE.plgx`); their order and compression can differ.
 
 ## 5. Build and test
 
-Install the .NET 8 SDK. Verify the [KeePass portable ZIP](https://keepass.info/integrity.html)
-and extract KeePass 2.62 so that `lib/KeePass/KeePass.exe` exists. Run the commands
-from the repository root. Release DLLs use SDK 8.0.134.
+Install .NET SDK 10.0.116. `global.json` fixes this version, and `dotnet` stops with a message if it is
+missing. The [dotnet-install script](https://learn.microsoft.com/dotnet/core/tools/dotnet-install-script)
+installs an exact version next to others (`--version 10.0.116`).
 
-### Windows DLL builds
+[Verify](https://keepass.info/integrity.html) the portable ZIP of KeePass 2.62 and extract it so that
+`lib/KeePass/KeePass.exe` exists. Run all commands from the repository root.
 
-In PowerShell, set `$project` and run either build command or both in sequence.
-The standard build is the default when `UpdateCheck` is omitted.
+### Release build (Linux)
+
+Needs Mono and Python 3, but no display. The script replaces `dist/`.
+
+```bash
+bash tools/build.sh
+(cd dist && sha256sum -c SHA256SUMS.txt)
+(cd dist/update-check && sha256sum -c SHA256SUMS.txt)
+```
+
+`dist/SHA256SUMS.txt` covers the standard DLL, the standard PLGX and the ZIP of the update-check build.
+The ZIP contains its own list for the two files inside. Extract it into a separate folder, because the
+files have the same names.
+
+### DLL on Windows
 
 ```powershell
 $project = "src/KeePassVeraCryptMount/KeePassVeraCryptMount.csproj"
@@ -143,33 +142,9 @@ dotnet build $project -c Release --no-incremental -p:UpdateCheck=false -o build/
 dotnet build $project -c Release --no-incremental -p:UpdateCheck=true -o build/windows/update-check
 ```
 
-Each folder contains a separate `KeePassVeraCryptMount.dll`. Copy only the selected
-DLL to the KeePass `Plugins` folder. For PLGX files and release checksums, use the
-Linux build below.
-
-### Linux release build
-
-Install Mono and Python 3. Building the PLGX with KeePass 2.62 needs no display.
-The script replaces `dist/` and produces both configurations in one run.
-
-```bash
-python3 tools/apply-headers.py --check
-bash tools/build.sh
-(cd dist && sha256sum -c SHA256SUMS.txt)
-(cd dist/update-check && sha256sum -c SHA256SUMS.txt)
-```
-
-The public `dist/SHA256SUMS.txt` covers the standard DLL, standard PLGX and
-update-check ZIP. The ZIP includes its own `SHA256SUMS.txt` for the two plugin files
-inside. To check downloaded files, place the three downloads and public checksum file
-together, then extract the ZIP into a **separate** folder. Run `sha256sum -c SHA256SUMS.txt`
-in each folder. Extracting over the standard files replaces them.
-
 ### Tests
 
-The MSBuild property selects the plugin to compile. The test argument independently
-selects the expected behavior. Both the address and the description in **Tools → Plugins**
-must match. The test executable defaults to `standard` when called without arguments.
+The argument of the test program names the expected build, so that a swapped DLL fails.
 
 ```bash
 tests=tests/KeePassVeraCryptMount.Tests/KeePassVeraCryptMount.Tests.csproj
@@ -181,180 +156,114 @@ mono "$runner" update-check
 bash tests/e2e/test_runner.sh
 ```
 
-Follow the [GUI setup](../tests/e2e/README.md) to build the fake Windows executable and
-run `bash tests/e2e/run_all_e2e.sh` (standard build), then
-`DIST=$PWD/dist/update-check bash tests/e2e/run_all_e2e.sh`. Every case must print exactly
-one `RESULT: PASS` and exit 0. A failed or incomplete run exits nonzero. Preserve failures
-even if a later run passes.
+Then run the [GUI tests](../tests/e2e/README.md) for both builds. Each case must print exactly one
+`RESULT: PASS` and end with status 0. Two failures have a known cause in KeePass and do not block a
+release:
+[KeePass did not open the test database](../tests/e2e/README.md#keepass-did-not-open-the-test-database)
+and [a stray character in `stealrand`](../tests/e2e/README.md#a-stray-character-in-stealrand).
 
-### Two builds from one source
+Compile both builds against the oldest supported KeePass, too:
 
-The symbol `UPDATE_CHECK` selects the update-check build: `UpdateUrl` in
-`KeePassVeraCryptMountExt.cs` and the description in `Properties/AssemblyInfo.cs`.
-Everything else is shared. `-p:UpdateCheck=true` adds the symbol to the DLL's other
-compiler symbols. KeePass ignores MSBuild properties when it compiles a PLGX, so
-`tools/build.sh` puts `#define UPDATE_CHECK` at the top of every C# file of the
-update-check PLGX, the same scope as for the DLL. The spelling of a directive and new
-files therefore make no difference. The standard PLGX contains the unchanged source. The
-symbol name appears in the project file, `tools/build.sh` and the sources; a rename
-covers all three.
-
-KeePass identifies the plugin in `version-info.txt` by `AssemblyTitle` and compares the
-version with `AssemblyFileVersion`. The file has exactly three lines, for 2.0.1:
-
-```text
-:
-KeePassVeraCryptMount:2.0.1
-:
-```
-
-Save the file as UTF-8 without a BOM. The build stops if it does not match
-`AssemblyInfo.cs`, or if the update address is missing from the update-check DLL
-or present in the standard DLL. A fork that publishes an update-check build must
-change the fixed HTTPS address in `KeePassVeraCryptMountExt.cs` and its expected
-value in the logic test. The path must point to the public version file on `main`.
-
-### Source line endings
-
-The repository stores C# files with a UTF-8 BOM and LF. Normal Git checkout applies
-`.gitattributes` and produces CRLF. The build checks the working files. To restore their
-format run `python3 tools/apply-headers.py`, then repeat the check.
-
-* **Using Git locally**. Keep CRLF in the working tree. Git normalizes C# files on add.
-* **Using GitHub's upload page**. Upload only the changed source, documentation, test and
-  build files, with LF endings and the C# BOM preserved. The [browser upload](https://docs.github.com/en/repositories/working-with-files/managing-files/adding-a-file-to-a-repository)
-  ignores `.gitattributes`. Keep `dist/` for release assets. Check a fresh clone afterward.
-
-### Compatibility checks
-
-Compile both configurations against the minimum supported KeePass version, 2.36.
-
-```
+```bash
 project=src/KeePassVeraCryptMount/KeePassVeraCryptMount.csproj
 dotnet build "$project" -c Release --no-incremental -p:KeePassExe=/path/to/2.36/KeePass.exe -p:UpdateCheck=false
 dotnet build "$project" -c Release --no-incremental -p:KeePassExe=/path/to/2.36/KeePass.exe -p:UpdateCheck=true
 ```
 
-What the tests cover:
+### Two builds from one source
 
-* Logic tests: quoting round trips (also 3000 random strings), argument lists, injection
-  attempts, reading 1.0.7 entries, PIM, drive letters, paths, KDF list against VeraCrypt's names,
-  Argon2 version check, label rules, that `/secureDesktop` is not passed, timeout limits, the title
-  filter, the expected update address and the plugin description.
-* The GUI tests use real KeePass and a fake VeraCrypt. They check the submitted test
-  password, missing prompts, PIN and PIM fields, disabled Auto-Type and focus changes.
-  The receiver must demonstrate it can record a space. A passing run covers only
-  the timings tested.
-* The [Windows test](#windows-launch-order-test) checks two volumes with the real driver.
+The symbol `UPDATE_CHECK` selects the update-check build: `UpdateUrl` in `KeePassVeraCryptMountExt.cs`
+and the description in `AssemblyInfo.cs`. `-p:UpdateCheck=true` sets it for the DLL. KeePass ignores
+MSBuild properties, so `tools/build.sh` puts `#define UPDATE_CHECK` at the top of every C# file in the
+update-check PLGX. The standard PLGX contains the unchanged source.
+
+KeePass finds the plugin in `version-info.txt` by `AssemblyTitle` and compares the version with
+`AssemblyFileVersion`. The file is UTF-8 without BOM and has exactly three lines, for 2.0.2:
+
+```text
+:
+KeePassVeraCryptMount:2.0.2
+:
+```
+
+The build stops if this file does not match `AssemblyInfo.cs`, if the update address is missing from
+the update-check DLL or if it is present in the standard DLL. A fork needs its own address in
+`KeePassVeraCryptMountExt.cs` and in the logic test.
+
+### Line endings and GitHub's upload page
+
+The repository stores C# files with a BOM and LF. Git creates CRLF at checkout (`.gitattributes`). The
+[upload page](https://docs.github.com/en/repositories/working-with-files/managing-files/adding-a-file-to-a-repository)
+of GitHub ignores `.gitattributes`: upload C# files with LF and BOM. It cannot delete files; delete a
+file on its own page. Check a fresh clone afterwards.
 
 ## 6. Release checklist
 
-1. Version: `Properties/AssemblyInfo.cs` (AssemblyVersion and AssemblyFileVersion),
-   `version-info.txt`, `docs/CHANGELOG.md`, `README.md` (also the ZIP name),
-   `docs/SECURITY.md` (supported versions).
-2. A line under HISTORY in the header of every changed source file, with the month.
-3. Run section 5 for both builds, including the runner checks, GUI suite and minimum API
-   compile. Verify the checksums and the contents of both PLGX files. Record the exact SDK
-   and KeePass versions.
-4. Complete the Windows x64 test below. Also try key files, Argon2, a failed mount and
-   an already mounted volume. Test a focus switch using disposable input. Treat any input
-   reaching the wrong window or field as a failure.
-5. Verify that Linux and macOS retain `--background-task`. Check the tray and the user's
-   automatic dismount rules where supported.
-6. Prepare the four release files in `dist/`. Upload the source, including
-   `version-info.txt`, to `main` and publish the release right after: KeePass installations
-   with the update-check build report the new version as soon as the file on `main`
-   changes (a tag alone does not change it). Tag the uploaded commit `v<version>` and attach
-   `KeePassVeraCryptMount.dll`, `KeePassVeraCryptMount.plgx`,
-   `KeePassVeraCryptMount-<version>-update-check.zip` and `SHA256SUMS.txt`. Keep binaries out
-   of the source tree.
-7. In a disposable KeePass profile with the update-check build, **Help → Check for Updates**
-   shows "Up to date" for the plugin (GitHub can serve the previous file for a few minutes).
-   With the standard build, the plugin's status is "Unknown".
+1. Set the version in `Properties/AssemblyInfo.cs` (two lines), `version-info.txt`,
+   `docs/CHANGELOG.md`, `docs/SECURITY.md` and `README.md` (also the name of the ZIP).
+2. Run section 5 for both builds. Update the results in the
+   [security notes](SECURITY-REVIEW.md#tests).
+3. Run the Windows test below. Also try key files, Argon2, a failed mount and a volume that is already
+   mounted.
+4. Prepare the release as a draft with a new tag `v<version>` on `main` and the four files from
+   `dist/`: `KeePassVeraCryptMount.dll`, `KeePassVeraCryptMount.plgx`,
+   `KeePassVeraCryptMount-<version>-update-check.zip` and `SHA256SUMS.txt`. Commit no binaries.
+5. Update `main` and publish the draft right after. KeePass reports the new version to users of the
+   update-check build as soon as `version-info.txt` on `main` changes.
+6. Check with a test profile of KeePass and the update-check build: **Help → Check for Updates** shows
+   "Up to date" (GitHub can deliver the previous file for a few minutes). With the standard build, the
+   status is "Unknown".
 
 ### Windows launch order test
 
-Use a disposable database and two non-system test volumes A and B with different passwords.
-Enable Secure Desktop and the VeraCrypt background task. Make sure B actually prompts
-without using cached credentials. Record the prompt and saved PRF/KDF on a manual mount
-of B, then cancel. Save work, dismount test volumes and fully exit VeraCrypt between cases.
+Use a test database and two test volumes A and B with different passwords. In VeraCrypt, switch on
+Secure Desktop and the background task, and note the PIM and the PRF / KDF that a manual mount of B
+shows. Dismount all volumes and exit VeraCrypt before each case.
 
-| Start state | Test | Expected result |
+| Case | Steps | Expected result |
 |---|---|---|
-| KeePass first | With VeraCrypt closed, mount A from KeePass with Auto-Type. Then open the tray icon and mount B manually. | A prompts on the regular desktop and receives one Auto-Type attempt. B uses Secure Desktop. Check the actual prompt before entering anything. |
-| VeraCrypt first | Start VeraCrypt normally and mount B. Leave the tray icon running. Mount A from KeePass, then dismount B and request B again manually. | The original tray instance remains. A uses the regular desktop. Both manual prompts for B use Secure Desktop. |
-| Manual typing in the plugin | Uncheck Auto-Type for A and launch it from KeePass. Cancel, then open B from VeraCrypt. | KeePass types nothing. The plugin prompt normally uses the regular desktop. B still follows the saved preference. |
-| Secure Desktop disabled | Repeat the two launch orders with the preference off. | Manual prompts stay on the regular desktop. The plugin does not force either setting. |
-| Background task disabled | Start clean with the task disabled. Mount A from KeePass. | VeraCrypt can exit with A still mounted. Dismount A manually. Do not depend on hotkeys or automatic dismount in this state. |
+| KeePass first | Mount A from KeePass with Auto-Type. Then mount B from the tray icon. | A: regular desktop, the password is typed once. B: Secure Desktop. |
+| VeraCrypt first | Start VeraCrypt and mount B. Mount A from KeePass. Dismount B and mount it again. | A: regular desktop. B: Secure Desktop both times, with the values noted before. The first tray icon remains. |
+| Manual password | Uncheck Auto-Type for A and mount it from KeePass. Cancel, then mount B from VeraCrypt. | A: regular desktop, nothing is typed. B: Secure Desktop. |
+| Secure Desktop off | Repeat the first two cases with the setting off. | All password windows open on the regular desktop. |
+| Background task off | Mount A from KeePass. | VeraCrypt can exit while A stays mounted. |
 
-First test with A's PIM blank, PRF/KDF on Autodetection and Beep off. Repeat with distinct
-test values. In the KeePass-first case, the same process can retain these options.
-When VeraCrypt starts first, B should match the recorded baseline. Check the configured
-lock or idle rule with the tray icon present. Restore the original preferences afterward.
+Repeat the first case with a PIM, a PRF / KDF and Beep set for A: the password window of B can then show
+these values.
 
 ## 7. When VeraCrypt changes
 
-Get the source (`git clone https://github.com/veracrypt/VeraCrypt`, check out the release tag)
-and check:
+Check these places in the [source](https://github.com/veracrypt/VeraCrypt) of the new release:
 
-| What | Where in VeraCrypt | Where in the plugin |
+| What | VeraCrypt | Plugin |
 |---|---|---|
-| Windows options `/q /v /k /letter /m /pim /hash /explore /beep /tc` | `src/Mount/Mount.c`, `ExtractCommandLine` (search `OptionPkcs5`, `OptionMountOption`, `OptionSecureDesktop`) | `VeraCryptArguments.BuildWindows` |
-| `/q` does not load VeraCrypt's preferences; defaults then (no Secure Desktop, preserve timestamps) | `Mount.c`: `OptionQuit` sets `UsePreferences = FALSE`; defaults in `WM_INITDIALOG` | the plugin passes every option it needs explicitly |
-| Which desktop the password window uses | `Mount.c` `WM_INITDIALOG`: with `/q`, `bUseSecureDesktop = FALSE` until `LoadSettings` after the mount; `src/Common/Dlgcode.c`, `SecureDesktopDialogBoxParam` | the plugin passes no `/secureDesktop` (it would stay set for the life of the process) |
-| Linux options `--background-task --mount-options --pim --hash --slot --keyfiles --explore --truecrypt` | `src/Main/CommandLineInterface.cpp` | `VeraCryptArguments.BuildUnix` |
-| KDF names on the command line | Windows: `case OptionPkcs5` + `HashGetIdByName` (`src/Common/Crypto.c`); Linux: `FindKdfAlgorithm` | `KdfAlgorithms` (and `MinimumWindowsVersion`) |
-| KDF names and order in VeraCrypt's list | `get_pkcs5_prf_name` (`src/Common/Pkcs5.c`), ids in `src/Common/Crypto.h` | `KdfAlgorithms.All`, test `KdfListMatchesVeraCrypt` |
-| Password window | `IDD_PASSWORD_DLG` in `src/Mount/Mount.rc`: EDIT `IDC_PASSWORD` (1035, `src/Mount/Resource.h`) and COMBOBOX `IDC_PKCS5_PRF_ID` (5127, `src/Common/Resource.h`); `PasswordDlgProc` puts the focus into the password field | `WindowsProbe.PasswordFieldId`, `KdfListId` (requires password field focus before starting); the same IDs in `tests/e2e/fakevc.rc` |
-| Token PIN window | `IDD_TOKEN_PASSWORD` in `src/Common/Common.rc`: EDIT only | must stay unrecognised |
-| Label length (1-32), PIM maximum (2147468) | `Mount.c` (`label=`), `MAX_PIM_VALUE` | `VeraCryptArguments.MaxLabelLength`, `MountSettings.MaxPim` |
-| Removed features | release notes | `VeraCryptArguments` version checks, `KdfChoice.RemovedInVeraCrypt126` |
+| Windows options `/q /v /k /letter /m /pim /hash /explore /beep /tc` | `src/Mount/Mount.c`, `ExtractCommandLine` | `VeraCryptArguments.BuildWindows` |
+| `/q`: the saved settings are loaded after the mount | `Mount.c`, `OptionQuit` (`UsePreferences = FALSE`) and `WM_INITDIALOG` | every needed option is passed |
+| Desktop of the password window | `Mount.c`, `bUseSecureDesktop`; `src/Common/Dlgcode.c`, `SecureDesktopDialogBoxParam` | no `/secureDesktop` |
+| Linux options | `src/Main/CommandLineInterface.cpp` | `VeraCryptArguments.BuildUnix` |
+| KDF names on the command line | Windows: `case OptionPkcs5`, `HashGetIdByName` (`src/Common/Crypto.c`); Linux: `FindKdfAlgorithm` | `KdfAlgorithms`, `MinimumWindowsVersion` |
+| KDF names and order in the list | `get_kdf_name` (`src/Common/Pkcs5.c`), `src/Common/Crypto.h`; Linux: `src/Volume/Pkcs5Kdf.h` | `KdfAlgorithms.All`, test `KdfListMatchesVeraCrypt` |
+| Password window on Windows | `IDD_PASSWORD_DLG` (`src/Mount/Mount.rc`), `IDC_PASSWORD` (1035), `IDC_PKCS5_PRF_ID` (5127), focus in `PasswordDlgProc` | `WindowsProbe`, `tests/e2e/fakevc.rc` |
+| Prompt for a token PIN | `IDD_TOKEN_PASSWORD` (`src/Common/Common.rc`) | must not be recognized |
+| Password window on Linux: volume path in the title | `MountOptionsDialog::UpdateTitle` (`src/Main/Forms/MountOptionsDialog.cpp`), text `ENTER_PASSWORD_FOR` in the language files | `XDoToolProbe.TitleNamesVolume`, test `LinuxWindowTitle`, `tests/e2e/e2e.sh` |
+| Limits of label (32) and PIM (2147468) | `Mount.c` (`label=`), `MAX_PIM_VALUE` | `MaxLabelLength`, `MaxPim` |
+| Removed functions | release notes | version checks in `VeraCryptArguments` |
 
-If VeraCrypt changes these control IDs or removes the KDF list, Auto-Type stops working (safely:
-nothing is typed, and the plugin says it could not confirm the window). Then adjust `WindowsProbe`
-and `tests/e2e/fakevc.rc`, and make sure the plugin still ignores message boxes, the token PIN
-window and the PIM field.
+If VeraCrypt removes one of the marks of its password window, the plugin types nothing and reports that
+no password window appeared. No other window of VeraCrypt may have these marks.
 
 ## 8. When KeePass changes
 
-| What | Where in KeePass' source | Used by |
+| What | KeePass | Used by |
 |---|---|---|
-| PLGX rules (paths, project items, compiler) | `Plugins/PlgxPlugin.cs`, `Plugins/PlgxCsprojLoader.cs` | build, `.csproj` |
-| `AutoType.PerformIntoCurrentWindow(entry, db, sequence)`, `AutoType.FilterSend`, `AutoTypeEventArgs.Sequence` | `Util/AutoType.cs` | `PendingAutoType` |
-| Checks before every key (`AutoTypeCancelOnWindowChange`, `AutoTypeAbortOnWindows`) | `Util/SendInputExt/SiEngineStd.cs`, `ValidateState` | `TypingSafeguards` |
-| Plugins unloaded before the configuration is saved | `Forms/MainForm_Functions.cs`, `CleanUpEx` | `KeePassVeraCryptMountExt.Terminate` |
-| Icon names `B16x16_Folder_Yellow_Open`, `B16x16_Reload_Page`, `B16x16_XMag` | `Properties/Resources.resx` | `Resources` (missing icon: text on the button) |
-| Placeholders `SprCompileFlags.Paths`, `EnvVars` | `Util/Spr/SprEngine.cs` | `MountController.ExpandPlaceholders` |
-| Update check: plugin name and version, version file format | `Util/UpdateCheckEx.cs`, `Plugins/PluginInfo.cs` | `UpdateUrl`, `version-info.txt` |
+| Rules for PLGX files | `Plugins/PlgxPlugin.cs`, `Plugins/PlgxCsprojLoader.cs` | build, `.csproj` |
+| `PerformIntoCurrentWindow`, `FilterSend`, `AutoTypeEventArgs` | `Util/AutoType.cs` | `PendingAutoType` |
+| Checks before every key | `Util/SendInputExt/SiEngineStd.cs`, `ValidateState` | `TypingSafeguards` |
+| Plugins are unloaded before the configuration is saved | `Forms/MainForm_Functions.cs`, `CleanUpEx` | `KeePassVeraCryptMountExt.Terminate` |
+| Icon names | `Properties/Resources.resx` | `Resources` |
+| Font of the dialogs on Linux | `UI/GlobalWindowManager.cs`, `CustomizeControl`; `UI/UISystemFonts.cs` | `Platform.FitToSystemFont` |
+| Placeholders | `Util/Spr/SprEngine.cs` | `MountController.ExpandPlaceholders` |
+| Update check | `Util/UpdateCheckEx.cs`, `Plugins/PluginInfo.cs` | `UpdateUrl`, `version-info.txt` |
 
-After a KeePass update: `KEEPASS_DIR=/path/to/new/KeePass bash tools/build.sh`, run the logic and
-end-to-end tests with the new version (`KPSRC=/path/to/new/KeePass` for the e2e scripts).
-
-## 9. Known limitations
-
-* **Focus changes** can redirect a key after KeePass checks the foreground window.
-  Review [the remaining risks](SECURITY-REVIEW.md#remaining-risks).
-* **Linux** cannot tell which control of a window has the focus (X11), so the Linux check is
-  "the active, focused window belongs to the VeraCrypt process". Wayland: only through XWayland
-  (`GDK_BACKEND=x11` is set for VeraCrypt); not tested on Wayland.
-* **VeraCrypt's Secure Desktop** is not used for mounts started by the plugin: VeraCrypt started
-  with `/q` loads its preferences only after the mount (as in 1.0.x), with or without Auto-Type.
-  No `/secureDesktop` option is passed; 2.0.0's `/secureDesktop n` stayed set for later mounts.
-* **Options stay set**: the VeraCrypt started by the plugin can stay in the tray (as in 1.0.x)
-  and keeps the mount's PIM, PRF/KDF and beep options for mounts started from it later.
-* **VeraCrypt run as administrator**: Windows blocks keystrokes from a normal program into it;
-  the plugin types nothing and says so in the status bar.
-* **The PIM** is passed on VeraCrypt's command line (as in 1.0.x); the dialog's tool tip says so.
-* **Update check** (update-check build only): the version file is not signed, and GitHub
-  sees each request (see the [review](SECURITY-REVIEW.md#update-check-build)).
-* **English only**, like 1.0.x.
-
-## 10. History
-
-* 2010-2013: KeePassTrueCryptMount by Patrick Schaller.
-* 2015-2017: KeePassVeraCryptMount 1.0.0-1.0.7 by Frédéric Bourqui.
-* 2026: 2.0.0. 1.0.7 no longer loaded in KeePass 2.62 (PLGX path validation). The plugin was
-  modernised, given a neutral look, and reviewed for security and reliability; findings
-  and fixes are in `docs/SECURITY-REVIEW.md`, user-visible changes in `docs/CHANGELOG.md`.
-* 2026-12: 2.0.1. `/secureDesktop n` removed; the launch arguments are those of 1.0.7 again
-  (`docs/SECURITY-REVIEW.md` U1). An optional update-check build from the same source.
+Build and test with a new version: `KEEPASS_DIR=/path/to/KeePass bash tools/build.sh`, and
+`KPSRC=/path/to/KeePass` for the GUI tests.

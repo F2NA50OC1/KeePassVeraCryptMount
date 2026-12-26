@@ -26,10 +26,10 @@
 // PathResolver.cs - volume and key file texts of an entry -> checked, absolute paths
 // -------------------------------------------------------------------------------------------------
 // RULES
-//   * Quotes around a path (some users added them for 1.0.x) are removed.
+//   * Quotes around a path are removed.
 //   * Placeholders: KeePass path placeholders ({DB_DIR}, {APPDIR}, ...) and %ENVIRONMENT%
 //     variables (MountController.ExpandPlaceholders); on Linux/macOS also "~/".
-//   * Relative paths are relative to the KeePass program folder ({APPDIR}). 1.0.x used the current
+//   * Relative paths are relative to the KeePass program folder ({APPDIR}), not to the current
 //     folder, which changes when a file dialog is used. A container next to the database:
 //     {DB_DIR}\container.hc.
 //   * Must exist: volume files, key files, key file folders. Not checked: Windows volume IDs
@@ -39,11 +39,6 @@
 //   A problem becomes a MountConfigurationException whose message names the path; VeraCrypt is
 //   not started then.
 // The file system and the placeholder engine are passed in, so the tests run without KeePass.
-//
-// HISTORY
-//   1.0.x: placeholders without the database ({DB_DIR} did not work), relative to the current
-//          folder, key files not checked (PwEntryExtension).
-//   2.0.0 (2026-11): this class.
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
@@ -62,13 +57,7 @@ namespace KeePassVeraCryptMount
         }
     }
 
-    /// <summary>
-    /// Turns the volume and key file texts stored in the entry into absolute paths:
-    /// expands KeePass placeholders such as {DB_DIR} and %ENVVARS%, resolves relative paths
-    /// against the KeePass program folder (the same folder as {APPDIR}; the old version used the
-    /// current working directory, which KeePass changes when file dialogs are used) and checks
-    /// that the files exist. The file system and placeholder engine are injected for testing.
-    /// </summary>
+    /// <summary>Turns the volume and key file texts of an entry into absolute paths (see the file header).</summary>
     internal sealed class PathResolver
     {
         private static readonly Regex VolumeIdRegex = new Regex("^ID:[0-9A-Fa-f]{64}$", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
@@ -90,8 +79,8 @@ namespace KeePassVeraCryptMount
             Func<string, bool> fileExists, Func<string, bool> directoryExists, Func<string, string> getFullPath)
         {
             this.platform = platform;
-            this.baseDirectory = baseDirectory ?? string.Empty;
-            this.expandPlaceholders = expandPlaceholders ?? (s => s);
+            this.baseDirectory = baseDirectory;
+            this.expandPlaceholders = expandPlaceholders;
             this.fileExists = fileExists;
             this.directoryExists = directoryExists;
             this.getFullPath = getFullPath;
@@ -190,7 +179,7 @@ namespace KeePassVeraCryptMount
         {
             string expanded = (this.expandPlaceholders(value) ?? string.Empty).Trim();
 
-            // "~/..." on Linux/macOS means the home folder (never worked in the old version).
+            // "~/..." on Linux/macOS means the home folder.
             if (this.platform == TargetPlatform.Unix && expanded.StartsWith("~/", StringComparison.Ordinal))
             {
                 string home = Environment.GetEnvironmentVariable("HOME");

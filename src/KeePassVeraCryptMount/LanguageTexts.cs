@@ -23,20 +23,12 @@
 */
 
 // =================================================================================================
-// LanguageTexts.cs - the texts the plugin code shows (menus, messages, status bar, tool tips, lists)
+// LanguageTexts.cs - the texts the plugin code shows (menus, messages, status bar, tool tips)
 // -------------------------------------------------------------------------------------------------
-// English only, as in 1.0.x. Texts with {0}/{1}/{2} are used with string.Format (invariant
-// culture). Status bar texts start with "VeraCrypt Mount:" so the user sees where they come from.
-// Line breaks are "\r\n" (KeePass message boxes on Windows and Mono). The labels of the two dialogs
-// are in their designer files.
-//
-// HISTORY
-//   1.0.x: menu and banner texts (kept unchanged) and a few error messages.
-//   2.0.0 (2026-11): messages for every check of the new version; tool tips moved here from the
-//          designer .resx files.
-//   2.0.1 (2026-12): distinguish an Auto-Type attempt from a successful mount and explain
-//          what unchecking Auto-Type does on Windows; neutral wording for manual password entry;
-//          the remaining texts of the code moved here; own message for the options dialog's search.
+// English only. Texts with {0}/{1}/{2} are used with string.Format (invariant culture). Status bar
+// texts start with "VeraCrypt Mount:" so the user sees where they come from. Line breaks are "\r\n"
+// (KeePass message boxes on Windows and Mono). The labels of the two dialogs are in their designer
+// files.
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
@@ -119,9 +111,9 @@ namespace KeePassVeraCryptMount
             "Possible reason: another window took the focus while VeraCrypt was starting.";
 
         public const string AutoTypeUnsupported =
-            "The plugin did not type the password, because it cannot check which window is " +
-            "active on this system (on Linux the 'xdotool' package is required).\r\n\r\n" +
-            "Please type the password into VeraCrypt manually, or install xdotool.";
+            "The plugin did not type the password, because it could not run 'xdotool', which it " +
+            "needs to check the active window.\r\n\r\n" +
+            "Please type the password into VeraCrypt manually, or install the 'xdotool' package.";
 
         public const string AutoTypeElevated =
             "VeraCrypt Mount: VeraCrypt runs as administrator, so KeePass cannot type into it. Please type the password manually.";

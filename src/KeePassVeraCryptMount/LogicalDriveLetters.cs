@@ -28,10 +28,6 @@
 // FreeDriveLetters = the letters not in use right now (Windows). The dialog adds the entry's own
 // letter even if it is in use at that moment (VeraCryptMountForm.FillDriveLetters).
 // On Linux the "drive letter" means a VeraCrypt slot: A..Z = slot 1..26 (VeraCryptArguments).
-//
-// HISTORY
-//   1.0.x: this file.
-//   2.0.0 (2026-11): unused helper (EnsureIsDrive) removed.
 // =================================================================================================
 
 namespace KeePassVeraCryptMount

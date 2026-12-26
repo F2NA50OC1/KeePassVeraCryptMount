@@ -26,8 +26,8 @@
 // CommandLine.cs - quoting: argument list -> the one string ProcessStartInfo.Arguments takes
 // -------------------------------------------------------------------------------------------------
 // VeraCrypt must receive exactly the arguments of the list, whatever characters a path or label
-// contains (spaces, quotes, trailing backslashes, ; & | $ ...). No shell is involved on any platform
-// (UseShellExecute = false), so nothing is expanded or interpreted on the way.
+// contains (spaces, quotes, trailing backslashes, ; & | $ ...). No command shell is involved, so
+// nothing is expanded or interpreted on the way.
 //   Windows:     rules of CommandLineToArgvW / the Microsoft C runtime, which VeraCrypt for Windows
 //                uses (src/Mount/Mount.c, ExtractCommandLine). Tested against an independent parser
 //                with random strings (test WindowsQuotingRandom).
@@ -35,15 +35,10 @@
 //                backslash escapes). Tested by starting a real process (test UnixQuotingRoundTrip).
 // Control characters (line breaks, tabs, ...) are refused before quoting (VeraCryptArguments,
 // PathResolver): they have no use in paths or labels.
-//
-// HISTORY
-//   1.0.x: values were concatenated; quotes were only added around values with spaces.
-//   2.0.0 (2026-11): this file.
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
 {
-    using System;
     using System.Collections.Generic;
     using System.Text;
 
@@ -57,26 +52,14 @@ namespace KeePassVeraCryptMount
     /// Turns a list of arguments into the single command line string that
     /// <see cref="System.Diagnostics.ProcessStartInfo.Arguments"/> expects, so that the
     /// started program receives exactly these arguments, whatever characters they contain.
-    /// The old plugin concatenated strings and only added quotes around values containing a
-    /// space, which broke (or could be abused) with quotes, trailing backslashes, etc.
     /// </summary>
     internal static class CommandLine
     {
         public static string Join(IList<string> arguments, TargetPlatform platform)
         {
-            if (arguments == null)
-            {
-                throw new ArgumentNullException("arguments");
-            }
-
             var sb = new StringBuilder();
             foreach (string argument in arguments)
             {
-                if (argument == null)
-                {
-                    throw new ArgumentException("Null argument.", "arguments");
-                }
-
                 if (sb.Length > 0)
                 {
                     sb.Append(' ');

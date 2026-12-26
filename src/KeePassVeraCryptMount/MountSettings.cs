@@ -25,36 +25,26 @@
 // =================================================================================================
 // MountSettings.cs - the mount settings of one entry, read from and written to its fields
 // -------------------------------------------------------------------------------------------------
-// READING (ReadFrom) never fails: malformed values fall back to the defaults of 1.0.x, and old
-//   quirks are normalised: drive "K:\" -> "K", KDF with trailing spaces, PIM "0123" -> "123"
+// READING (ReadFrom) never fails: malformed values fall back to the defaults, and values of version
+//   1.0.x are normalized: drive "K:\" -> "K", KDF with trailing spaces, PIM "0123" -> "123"
 //   (VeraCrypt reads a leading 0 on its command line as an octal number: 0123 would be 83).
 // WRITING (WriteTo) changes only fields that differ and reports whether anything changed, so a
-//   history entry is only created for real changes (KeePassVeraCryptMountExt.SaveIfChanged). It
-//   never touches the entry's Auto-Type settings (1.0.x overwrote the default sequence with
-//   {PASSWORD}{ENTER} and switched on two-channel obfuscation in every entry it configured).
-// VALUE FORMATS (same as 1.0.x)
+//   history entry is only created for real changes (KeePassVeraCryptMountExt.SaveIfChanged). The
+//   entry's Auto-Type settings are not changed.
+// VALUE FORMATS (since version 1.0)
 //   booleans "True"/"False"; drive "X:\" or empty (= first free letter); key files separated by
 //   ";"; PIM: digits, protected string, missing = no PIM; KDF: see KdfAlgorithms, missing =
 //   Autodetection; "veracrypt.option.askpassword" = True means NO Auto-Type (inverted name).
-//
-// HISTORY
-//   1.0.x: the fields were read and written separately by VeraCryptMountForm and PwEntryExtension.
-//   2.0.0 (2026-11): this class.
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
 {
-    using System;
     using System.Globalization;
 
     using KeePassLib;
     using KeePassLib.Security;
 
-    /// <summary>
-    /// The per-entry mount settings, read from and written to the entry's custom string fields
-    /// (see <see cref="EntryStrings"/>). Reading never throws: malformed values fall back to
-    /// the defaults the old plugin used.
-    /// </summary>
+    /// <summary>The mount settings stored in an entry (field names: <see cref="EntryStrings"/>).</summary>
     internal sealed class MountSettings
     {
         /// <summary>VeraCrypt's MAX_PIM_VALUE (src/Common/Password.h).</summary>
@@ -71,11 +61,9 @@ namespace KeePassVeraCryptMount
             this.AutoType = true;
         }
 
-        public bool Enabled { get; set; }
-
         public string Volume { get; set; }
 
-        /// <summary>Key files separated by ';' (format of the old versions).</summary>
+        /// <summary>Key files separated by ';'.</summary>
         public string KeyFiles { get; set; }
 
         /// <summary>A single upper case letter, or empty for "first free letter".</summary>
@@ -108,25 +96,19 @@ namespace KeePassVeraCryptMount
 
         public static MountSettings ReadFrom(PwEntry entry)
         {
-            if (entry == null)
-            {
-                throw new ArgumentNullException("entry");
-            }
-
             var s = new MountSettings();
-            s.Enabled = ReadBool(entry, EntryStrings.Enabled, false);
             s.Volume = entry.Strings.ReadSafe(EntryStrings.Volume);
             s.KeyFiles = entry.Strings.ReadSafe(EntryStrings.KeyFiles);
             s.DriveLetter = NormalizeDriveLetter(entry.Strings.ReadSafe(EntryStrings.DriveLetter));
             s.Label = entry.Strings.ReadSafe(EntryStrings.Label);
-            s.ReadOnly = ReadBool(entry, EntryStrings.Readonly, false);
-            s.Removable = ReadBool(entry, EntryStrings.Removable, false);
-            s.Timestamp = ReadBool(entry, EntryStrings.TimeStamp, false);
-            s.Beep = ReadBool(entry, EntryStrings.Beep, false);
-            s.Explore = ReadBool(entry, EntryStrings.Explorer, false);
-            s.TrueCryptMode = ReadBool(entry, EntryStrings.TrueCryptMode, false);
-            s.HideDialog = ReadBool(entry, EntryStrings.MountWithoutDialog, false);
-            s.AutoType = !ReadBool(entry, EntryStrings.AskForPassword, false);
+            s.ReadOnly = ReadBool(entry, EntryStrings.Readonly);
+            s.Removable = ReadBool(entry, EntryStrings.Removable);
+            s.Timestamp = ReadBool(entry, EntryStrings.TimeStamp);
+            s.Beep = ReadBool(entry, EntryStrings.Beep);
+            s.Explore = ReadBool(entry, EntryStrings.Explorer);
+            s.TrueCryptMode = ReadBool(entry, EntryStrings.TrueCryptMode);
+            s.HideDialog = ReadBool(entry, EntryStrings.MountWithoutDialog);
+            s.AutoType = !ReadBool(entry, EntryStrings.AskForPassword);
 
             string pim = entry.Strings.ReadSafe(EntryStrings.PIM).Trim();
             int pimValue;
@@ -136,30 +118,24 @@ namespace KeePassVeraCryptMount
             return s;
         }
 
-        /// <summary>True if the entry was set up for this plugin (old or new version).</summary>
+        /// <summary>True if the entry was set up for this plugin (any version).</summary>
         public static bool IsEnabledFor(PwEntry entry)
         {
-            return entry != null && ReadBool(entry, EntryStrings.Enabled, false);
+            return entry != null && ReadBool(entry, EntryStrings.Enabled);
         }
 
         public static bool ShouldHideDialogFor(PwEntry entry)
         {
-            return entry != null && ReadBool(entry, EntryStrings.MountWithoutDialog, false);
+            return ReadBool(entry, EntryStrings.MountWithoutDialog);
         }
 
         /// <summary>
         /// Writes the settings into the entry. Returns true if anything changed. Does not touch
-        /// the entry's Auto-Type settings (the old version silently overwrote them).
+        /// the entry's Auto-Type settings.
         /// </summary>
         public bool WriteTo(PwEntry entry)
         {
-            if (entry == null)
-            {
-                throw new ArgumentNullException("entry");
-            }
-
-            bool changed = false;
-            changed |= SetString(entry, EntryStrings.Enabled, bool.TrueString, false);
+            bool changed = SetString(entry, EntryStrings.Enabled, bool.TrueString, false);
             changed |= SetString(entry, EntryStrings.Volume, this.Volume, false);
             changed |= SetString(entry, EntryStrings.KeyFiles, this.KeyFiles, false);
             changed |= SetString(entry, EntryStrings.Label, this.Label, false);
@@ -174,7 +150,7 @@ namespace KeePassVeraCryptMount
             changed |= SetString(entry, EntryStrings.Explorer, this.Explore.ToString(), false);
             changed |= SetString(entry, EntryStrings.AskForPassword, (!this.AutoType).ToString(), false);
 
-            // Obsolete fields of version 1.0.3 and older.
+            // Obsolete fields of versions up to 1.0.3.
             changed |= entry.Strings.Remove(EntryStrings.Background);
             changed |= entry.Strings.Remove(EntryStrings.Silent);
 
@@ -261,11 +237,10 @@ namespace KeePassVeraCryptMount
             return string.Empty;
         }
 
-        private static bool ReadBool(PwEntry entry, string field, bool defaultValue)
+        private static bool ReadBool(PwEntry entry, string field)
         {
-            string text = entry.Strings.ReadSafe(field);
             bool value;
-            return bool.TryParse(text.Trim(), out value) ? value : defaultValue;
+            return bool.TryParse(entry.Strings.ReadSafe(field).Trim(), out value) && value;
         }
 
         private static bool SetString(PwEntry entry, string field, string value, bool protect)

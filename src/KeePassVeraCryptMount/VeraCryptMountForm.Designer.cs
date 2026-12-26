@@ -25,11 +25,10 @@
 // =================================================================================================
 // VeraCryptMountForm.Designer.cs - layout of the mount dialog (Windows Forms designer code)
 // -------------------------------------------------------------------------------------------------
-// Edited by hand in 2.0.0: no .resx file (KeePass' icons come from Resources, tool tips are set in
-// VeraCryptMountForm's constructor from LanguageTexts), label "PRF / KDF:", the KDF list is filled
-// from KdfAlgorithms at run time. Event handler names used here must exist in VeraCryptMountForm.
-// After editing the form in the Visual Studio designer, check that it did not add a .resx file or
-// undo these edits (PLGX: every file must be listed in the .csproj).
+// There is no .resx file: icons come from Resources, tool tips from LanguageTexts and the KDF list
+// from KdfAlgorithms (VeraCryptMountForm's constructor). Event handler names used here must exist
+// in VeraCryptMountForm. After editing the form in the Visual Studio designer, check that no .resx
+// file was added (PLGX: every file must be listed in the .csproj).
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
@@ -90,7 +89,6 @@ namespace KeePassVeraCryptMount
             this.keyFilesTextBox = new System.Windows.Forms.TextBox();
             this.labelTextBox = new System.Windows.Forms.TextBox();
             this.btnApply = new System.Windows.Forms.Button();
-            this.tipWarning = new System.Windows.Forms.ToolTip(this.components);
             this.button1 = new System.Windows.Forms.Button();
             this.button2 = new System.Windows.Forms.Button();
             this.label2 = new System.Windows.Forms.Label();
@@ -251,8 +249,6 @@ namespace KeePassVeraCryptMount
             this.PKCS5label.TabIndex = 40;
             this.PKCS5label.Text = "PRF / KDF:";
             this.PKCS5label.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
-            this.tipInfo.SetToolTip(this.PKCS5label, "If Autodetection, VeraCrypt will try all possible PRF algorithms thus lengthening" +
-        " the mount operation time.");
             // 
             // PKCS5comboBox
             // 
@@ -264,8 +260,6 @@ namespace KeePassVeraCryptMount
             this.PKCS5comboBox.Size = new System.Drawing.Size(147, 21);
             this.PKCS5comboBox.DropDownWidth = 260;
             this.PKCS5comboBox.TabIndex = 21;
-            this.tipInfo.SetToolTip(this.PKCS5comboBox, "If Autodetection, VeraCrypt will try all possible PRF algorithms thus lengthening" +
-        " the mount operation time.");
             this.PKCS5comboBox.SelectedIndexChanged += new System.EventHandler(this.OnAnyOptionChanged);
             // 
             // UsePIMcheckBox
@@ -389,15 +383,6 @@ namespace KeePassVeraCryptMount
             this.btnApply.Text = "&Apply";
             this.btnApply.UseVisualStyleBackColor = true;
             // 
-            // tipWarning
-            // 
-            this.tipWarning.AutoPopDelay = 30000;
-            this.tipWarning.InitialDelay = 500;
-            this.tipWarning.IsBalloon = true;
-            this.tipWarning.ReshowDelay = 1000;
-            this.tipWarning.ToolTipIcon = System.Windows.Forms.ToolTipIcon.Warning;
-            this.tipWarning.ToolTipTitle = "Security issue warning";
-            // 
             // button1
             // 
             this.button1.Image = global::KeePassVeraCryptMount.Resources.FolderIcon;
@@ -498,7 +483,6 @@ namespace KeePassVeraCryptMount
         private System.Windows.Forms.CheckBox autoTypeCheckBox;
         private System.Windows.Forms.CheckBox truecryptCheckBox;
         private System.Windows.Forms.Button btnReloadDrives;
-        private System.Windows.Forms.ToolTip tipWarning;
         private System.Windows.Forms.TextBox keyFilesTextBox;
         private System.Windows.Forms.Button button2;
         private System.Windows.Forms.Label label2;

@@ -25,17 +25,17 @@
 // =================================================================================================
 // PasswordWindowProbe.cs - "is VeraCrypt's password window in front and ready for typing?"
 // -------------------------------------------------------------------------------------------------
-// PendingAutoType checks the process ID and focus before starting Auto-Type. The recipient can
-// still change after a check. See TypingSafeguards for the checks during typing.
+// PendingAutoType asks this before typing starts. The focus can still change after a check; see
+// TypingSafeguards for the checks during typing.
 //
 // WINDOWS (WindowsProbe; VeraCrypt source: src/Mount/Mount.rc IDD_PASSWORD_DLG, PasswordDlgProc)
-//   VeraCrypt's password window = a visible dialog box (class "#32770") of that process that has
-//   VeraCrypt's password field (control ID IDC_PASSWORD = 1035, class "Edit") and its KDF list
-//   (IDC_PKCS5_PRF_ID = 5127, class "ComboBox"). Both IDs are the same in every VeraCrypt from
-//   1.19 to 1.26.31 (src/Mount/Resource.h, src/Common/Resource.h).
+//   VeraCrypt's password window = a visible dialog box (class "#32770") of the process the plugin
+//   started that has VeraCrypt's password field (control ID IDC_PASSWORD = 1035, class "Edit") and
+//   its KDF list (IDC_PKCS5_PRF_ID = 5127, class "ComboBox"). Both IDs are the same in every
+//   VeraCrypt from 1.19 to 1.26.31 (src/Mount/Resource.h, src/Common/Resource.h).
 //   Ready = it is the foreground window and the keyboard focus (GetGUIThreadInfo) is in exactly
 //   that password field. VeraCrypt puts the focus there itself (PasswordDlgProc, WM_INITDIALOG).
-//   These are rejected as initial targets:
+//   Not accepted when typing starts:
 //     * message boxes, e.g. "The volume is already mounted";
 //     * the security token PIN dialog (IDD_TOKEN_PASSWORD). With token key files and VeraCrypt's
 //       password cache, VeraCrypt can ask for the PIN before the password; typing the volume
@@ -43,26 +43,27 @@
 //     * the PIM field and every other control of the password dialog;
 //     * VeraCrypt's other windows (main window with its volume path field, Mount Options).
 //   Control IDs and class names are not translated, so this works for VeraCrypt in every language.
-//   With /q background, VeraCrypt 1.26.31 normally loads preferences after the requested
-//   mount. If a prompt is on a different desktop, the probe cannot verify it.
+//   A password window on another desktop (Secure Desktop) cannot be checked, so nothing is typed.
 //
-// LINUX (XDoToolProbe; xdotool is required by KeePass' Auto-Type on Linux anyway)
-//   A visible window whose _NET_WM_PID is that process must be both the active window (what the
-//   window manager reports) and the window with the keyboard focus (where keys really go; the
-//   two differ for a moment while windows are switched). X11 cannot tell which control has the
-//   focus, so the Linux version cannot tell the password window from VeraCrypt's other dialogs.
+// LINUX (XDoToolProbe, using xdotool, which KeePass' Auto-Type on Linux needs too)
+//   VeraCrypt's password window = a visible window of that process (_NET_WM_PID) with the volume
+//   path in its title (VeraCrypt source: src/Main/Forms/MountOptionsDialog.cpp). Every translation
+//   contains the path. VeraCrypt 1.26.31 and later shorten a long path; TitleNamesVolume knows
+//   the shortened forms.
+//   Ready = it is both the active window (what the window manager reports) and the window with
+//   the keyboard focus (where keys really go; the two differ for a moment while windows are
+//   switched). X11 does not report which control of a window has the focus.
+//   VeraCrypt's other windows have titles without the path and are not accepted: message boxes,
+//   e.g. "The volume ... is already mounted", which can appear instead of the password window,
+//   and the token PIN and administrator prompts, which follow it (VeraCrypt source:
+//   src/Main/GraphicUserInterface.cpp, MountVolumeInternal). The title is not meant to tell volumes
+//   apart: the plugin started this process for this one volume.
 //   Wayland: KeePass/xdotool see only XWayland windows; MountController starts VeraCrypt with
 //   GDK_BACKEND=x11 for that reason.
-//
-// HISTORY
-//   1.0.x: no check at all (typed into whatever window was in front after WaitForInputIdle).
-//   2.0.0 (2026-11): this file. Linux compares the active and the focus window (a stress test
-//          showed one leak with the active window alone); Windows identifies VeraCrypt's password
-//          field and KDF list by their control IDs and requires the focus in the password field,
-//          so the token PIN dialog, the PIM field and VeraCrypt's other windows are never typed
-//          into.
-//   2.0.1 (2026-12): comments updated: no /secureDesktop option; these checks apply before typing
-//          starts, and the focus can change afterwards (TypingSafeguards).
+//   "No active window" is not an error: xdotool reports it while windows are switched, on Wayland
+//   while a native Wayland program is in front, and with a window manager that does not report the
+//   active window. The password window then counts as not ready, and PendingAutoType keeps checking
+//   until the timeout.
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
@@ -76,20 +77,20 @@ namespace KeePassVeraCryptMount
 
     internal enum ProbeState
     {
-        /// <summary>The VeraCrypt process has no window yet.</summary>
+        /// <summary>The VeraCrypt process shows no password window (yet).</summary>
         NotFound,
 
-        /// <summary>VeraCrypt shows a window, but it is not (yet) the active window ready for typing.</summary>
+        /// <summary>VeraCrypt shows its password window, but it is not (yet) the active window ready for typing.</summary>
         FoundNotReady,
 
-        /// <summary>VeraCrypt's window is the active window with the keyboard focus (Windows: in its password field).</summary>
+        /// <summary>The password window is the active window with the keyboard focus (Windows: in its password field).</summary>
         Ready,
 
-        /// <summary>This system offers no way to check the active window.</summary>
+        /// <summary>Linux: xdotool, which checks the windows, cannot be run.</summary>
         Unsupported,
     }
 
-    /// <summary>Recognises the password window of the VeraCrypt process the plugin started.</summary>
+    /// <summary>Recognizes the password window of the VeraCrypt process the plugin started.</summary>
     internal interface IPasswordWindowProbe
     {
         ProbeState Probe(int processId, out IntPtr window);
@@ -100,15 +101,19 @@ namespace KeePassVeraCryptMount
         /// <summary>Checked again immediately before KeePass types the first key.</summary>
         bool IsStillReady(int processId, IntPtr window);
 
-        /// <summary>The window title as KeePass sees it (used to abort typing if another window gets in front).</summary>
+        /// <summary>
+        /// The title of the password window as KeePass sees it (KeePass stops typing at any other title).
+        /// Empty if it cannot be read or, on Linux, does not name the volume.
+        /// </summary>
         string GetTitle(IntPtr window);
     }
 
     internal static class PasswordWindowProbe
     {
-        public static IPasswordWindowProbe ForCurrentPlatform()
+        /// <param name="volume">The volume path passed to VeraCrypt (used on Linux only).</param>
+        public static IPasswordWindowProbe ForCurrentPlatform(string volume)
         {
-            return Platform.IsUnix ? (IPasswordWindowProbe)new XDoToolProbe() : new WindowsProbe();
+            return Platform.IsUnix ? (IPasswordWindowProbe)new XDoToolProbe(volume) : new WindowsProbe();
         }
     }
 
@@ -145,20 +150,17 @@ namespace KeePassVeraCryptMount
 
         public void Activate(IntPtr window)
         {
-            if (window != IntPtr.Zero)
-            {
-                NativeMethods.SetForegroundWindow(window);
-            }
+            NativeMethods.SetForegroundWindow(window);
         }
 
         public bool IsStillReady(int processId, IntPtr window)
         {
-            return window != IntPtr.Zero && IsReady(processId, window);
+            return IsReady(processId, window);
         }
 
         public string GetTitle(IntPtr window)
         {
-            return window == IntPtr.Zero ? string.Empty : NativeMethods.GetWindowTextOf(window);
+            return NativeMethods.GetWindowTextOf(window);
         }
 
         private static bool IsReady(int processId, IntPtr dialog)
@@ -238,6 +240,73 @@ namespace KeePassVeraCryptMount
     /// <summary>Linux (X11, xdotool): see the file header.</summary>
     internal sealed class XDoToolProbe : IPasswordWindowProbe
     {
+        /// <summary>
+        /// VeraCrypt omits the folder only if the file name nearly fills the title bar. A shorter
+        /// name without its folder does not count: it could be a word in the title of another window.
+        /// </summary>
+        private const int MinLengthWithoutFolder = 16;
+
+        /// <summary>A shortened file name must show at least this many characters at each end.</summary>
+        private const int MinVisibleAtEachEnd = 4;
+
+        /// <summary>
+        /// The ellipsis VeraCrypt puts in place of the omitted text, as KeePass reads it from xdotool.
+        /// Without a UTF-8 locale, Mono turns each of its three bytes into a question mark.
+        /// </summary>
+        private static readonly string[] Ellipsis = { "\u2026", "???" };
+
+        private readonly string volume;
+
+        /// <param name="volume">The volume path passed to VeraCrypt.</param>
+        public XDoToolProbe(string volume)
+        {
+            this.volume = volume;
+        }
+
+        /// <summary>
+        /// True if the title contains the volume path the way VeraCrypt writes it into the title of its
+        /// password window: complete, or shortened (VeraCrypt 1.26.31 and later) to "/fol[...]/name",
+        /// "name" or "na[...]me", where [...] is an ellipsis.
+        /// </summary>
+        internal static bool TitleNamesVolume(string title, string volume)
+        {
+            if (string.IsNullOrEmpty(title) || string.IsNullOrEmpty(volume))
+            {
+                return false;
+            }
+
+            string name = volume.Substring(volume.LastIndexOf('/') + 1);
+            bool isLong = name.Length >= MinLengthWithoutFolder;
+            if (Contains(title, volume) || (isLong && Contains(title, name)))
+            {
+                return true;
+            }
+
+            foreach (string ellipsis in Ellipsis)
+            {
+                if (name.Length > 0 && Contains(title, ellipsis + "/" + name))
+                {
+                    return true;
+                }
+
+                // "na[...]me": directly before the ellipsis the beginning of the name, directly after it the end.
+                bool beginning = false;
+                bool end = false;
+                for (int length = MinVisibleAtEachEnd; length < name.Length; length++)
+                {
+                    beginning |= Contains(title, name.Substring(0, length) + ellipsis);
+                    end |= Contains(title, ellipsis + name.Substring(name.Length - length));
+                }
+
+                if (isLong && beginning && end)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         public ProbeState Probe(int processId, out IntPtr window)
         {
             window = IntPtr.Zero;
@@ -247,18 +316,13 @@ namespace KeePassVeraCryptMount
                 return ProbeState.Unsupported;
             }
 
-            List<long> windows = ParseIds(found);
+            List<long> windows = ParseIds(found).FindAll(this.IsPasswordWindow);
             if (windows.Count == 0)
             {
                 return ProbeState.NotFound;
             }
 
             long active = ActiveWindow();
-            if (active == -1)
-            {
-                return ProbeState.Unsupported;
-            }
-
             if (windows.Contains(active) && FocusWindow() == active)
             {
                 window = new IntPtr(active);
@@ -271,15 +335,12 @@ namespace KeePassVeraCryptMount
 
         public void Activate(IntPtr window)
         {
-            if (window != IntPtr.Zero)
-            {
-                Run("windowactivate " + window.ToInt64().ToString(CultureInfo.InvariantCulture));
-            }
+            Run("windowactivate " + window.ToInt64().ToString(CultureInfo.InvariantCulture));
         }
 
         public bool IsStillReady(int processId, IntPtr window)
         {
-            if (window == IntPtr.Zero || ActiveWindow() != window.ToInt64() || FocusWindow() != window.ToInt64())
+            if (ActiveWindow() != window.ToInt64() || FocusWindow() != window.ToInt64())
             {
                 return false;
             }
@@ -292,13 +353,19 @@ namespace KeePassVeraCryptMount
 
         public string GetTitle(IntPtr window)
         {
-            if (window == IntPtr.Zero)
-            {
-                return string.Empty;
-            }
-
             string name = Run("getwindowname " + window.ToInt64().ToString(CultureInfo.InvariantCulture));
-            return (name ?? string.Empty).Trim('\r', '\n');
+            string title = (name ?? string.Empty).Trim('\r', '\n');
+            return TitleNamesVolume(title, this.volume) ? title : string.Empty;
+        }
+
+        private bool IsPasswordWindow(long id)
+        {
+            return this.GetTitle(new IntPtr(id)).Length > 0;
+        }
+
+        private static bool Contains(string title, string text)
+        {
+            return title.IndexOf(text, StringComparison.Ordinal) >= 0;
         }
 
         private static long ActiveWindow()

@@ -25,9 +25,7 @@
 // =================================================================================================
 // VeraCryptOptionsForm.Designer.cs - layout of the options dialog (Windows Forms designer code)
 // -------------------------------------------------------------------------------------------------
-// Edited by hand in 2.0.0: no .resx file, wait time range 10-60 s (PluginOptions), texts updated,
-// no links and no picture (1.0.x had "Donate" and "Help" links and a picture of the menu).
-// Same notes as VeraCryptMountForm.Designer.cs.
+// No .resx file; see VeraCryptMountForm.Designer.cs.
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
@@ -157,7 +155,6 @@ namespace KeePassVeraCryptMount
             this.btnRegistryResolve.Name = "btnRegistryResolve";
             this.btnRegistryResolve.Size = new System.Drawing.Size(35, 23);
             this.btnRegistryResolve.TabIndex = 15;
-            this.tipRegistryButton.SetToolTip(this.btnRegistryResolve, "Find the VeraCrypt program");
             this.btnRegistryResolve.UseVisualStyleBackColor = true;
             this.btnRegistryResolve.Click += new System.EventHandler(this.OnRegistryResolveButtonClicked);
             // 

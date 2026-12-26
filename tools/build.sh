@@ -5,7 +5,7 @@
 #                       KeePass reads version-info.txt from GitHub when it checks for updates
 # Run it from anywhere:  bash tools/build.sh   (all paths below are relative to the repository root)
 #
-# Needs: dotnet SDK 8, Mono (KeePass 2.62 can create PLGX packages without a display),
+# Needs: the .NET SDK version in global.json, Mono (KeePass 2.62 creates PLGX packages without a display),
 # python3 (header check, PLGX path check, address check, ZIP), and a KeePass 2.x folder in ./lib/KeePass
 # (KeePass.exe from the portable ZIP of keepass.info). Output goes to ./dist.
 # Steps and the release checklist: docs/MAINTAINING.md.
@@ -33,7 +33,7 @@ if ! printf ':\n%s:%s\n:\n' "$title" "$version" | cmp -s - <(tr -d '\r' < versio
 fi
 
 echo "== 2. DLLs (C# 5 language level enforced, same as KeePass' PLGX compiler)"
-echo "   .NET SDK $(dotnet --version) (release DLLs: 8.0.134, see docs/MAINTAINING.md)"
+echo "   .NET SDK $(dotnet --version) (fixed by global.json: another version can change the DLL checksums)"
 for update_check in false true; do
     dotnet build "$SRC/KeePassVeraCryptMount.csproj" -c Release --no-incremental -p:UpdateCheck=$update_check \
         -p:KeePassExe="$KEEPASS_DIR/KeePass.exe" -nologo -v:minimal

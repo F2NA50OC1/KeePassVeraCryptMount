@@ -26,6 +26,33 @@ printf '%s\n' --background-task --mount-options=ro --pim=485 --hash=sha512 "$OUT
 expect 1 "missing password" check_result
 printf '%s\n' "$SECRET" > "$OUT/vc/typed.txt"
 expect 0 "complete Linux mount" check_result
+SCENARIO=noactive
+expect 1 "active window not queried" check_result
+echo getactivewindow > "$OUT/unanswered.txt"
+expect 0 "password typed after waiting" check_result
+SCENARIO=notitle
+echo "it could not confirm that VeraCrypt's password window was active" > "$OUT/message.txt"
+expect 1 "password typed without the window title" check_result
+echo > "$OUT/vc/typed.txt"
+expect 0 "nothing typed without the window title" check_result
+rm "$OUT/unanswered.txt"
+expect 1 "window title not queried" check_result
+SCENARIO=noxdotool
+expect 1 "another message instead of the one about xdotool" check_result
+echo "it could not run 'xdotool'" > "$OUT/message.txt"
+expect 0 "message about xdotool shown" check_result
+echo x > "$OUT/vc/typed.txt"
+expect 1 "input without xdotool" check_result
+SCENARIO=atoff
+expect 1 "input with Auto-Type disabled" check_result
+echo > "$OUT/vc/typed.txt"
+expect 0 "no input with Auto-Type disabled" check_result
+SCENARIO=msgbox
+echo KeePass > "$OUT/windows.txt"
+expect 1 "message box closed" check_result
+echo VeraCrypt >> "$OUT/windows.txt"
+expect 0 "message box still open" check_result
+SCENARIO=normal
 echo '--background-task' > "$OUT/vc/argv.txt"
 expect 1 "truncated command" check_result
 
@@ -85,6 +112,14 @@ active 0x1 0x10
 expect 0 "focus switch recorded" switch_focus
 active 0x1 0x10 0x2
 expect 0 "focus taken back right after the switch" switch_focus
+
+# Input before the active window is reported again must fail, even if it is the right password.
+SCENARIO=noactive
+touch "$OUT/vc/no-active-window"
+printf '%s\n' "$SECRET" > "$OUT/vc/typed.txt"
+expect 1 "typed while no active window was reported" switch_focus
+rm "$OUT/vc/typed.txt"
+expect 0 "waited for the active window" switch_focus
 
 # Run the actual suite against controlled child scripts, including mixed outcomes.
 cp "$HERE/run_all_e2e.sh" "$OUT/"

@@ -31,11 +31,6 @@
 //   "Mount volume"             the entry is set to "Hide dialog next time": mounts directly with
 //                              the saved settings (VisibleWithoutMountDialog).
 //   Ctrl+M always shows the dialog (KeePassVeraCryptMountExt switches to VisibleWithMountDialog).
-//
-// HISTORY
-//   1.0.x: a SHIFT key variant and an "always visible" option (both dropped in 1.0.6; their
-//          leftovers stayed in the code).
-//   2.0.0 (2026-11): only the three states above; the leftovers removed.
 // =================================================================================================
 
 namespace KeePassVeraCryptMount

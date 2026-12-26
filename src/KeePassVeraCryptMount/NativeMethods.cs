@@ -23,15 +23,12 @@
 */
 
 // =================================================================================================
-// NativeMethods.cs - Windows API (user32.dll) used to recognise VeraCrypt's password window
+// NativeMethods.cs - Windows API (user32.dll) used to recognize VeraCrypt's password window
 // -------------------------------------------------------------------------------------------------
 // Only called on Windows (WindowsProbe in PasswordWindowProbe.cs). Declarations follow the Windows
 // SDK; window handles are IntPtr, so the GUITHREADINFO layout is right for 32-bit and 64-bit
 // KeePass. All calls only read information, except SetForegroundWindow (used once per mount to
 // bring VeraCrypt's password window to the front).
-//
-// HISTORY
-//   2.0.0 (2026-11): added (GetDlgItem finds VeraCrypt's password field by its control ID).
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
@@ -40,7 +37,6 @@ namespace KeePassVeraCryptMount
     using System.Runtime.InteropServices;
     using System.Text;
 
-    /// <summary>Windows API used to recognise VeraCrypt's password window. Only called on Windows.</summary>
     internal static class NativeMethods
     {
         public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);

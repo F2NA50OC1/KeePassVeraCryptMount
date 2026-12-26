@@ -30,7 +30,7 @@
 //   2. Read the entry's settings; Auto-Type for this mount = the entry's mount setting AND
 //      Auto-Type enabled for the entry in KeePass              (MountSettings)
 //   3. Volume and key file paths -> absolute paths, files exist (PathResolver)
-//   4. Validate arguments independently of Auto-Type.          (VeraCryptArguments)
+//   4. Validate the arguments                                  (VeraCryptArguments)
 //      Any problem in 3-4: a message names it and VeraCrypt is not started.
 //   5. Auto-Type wanted but disabled for the entry in KeePass? Tell the user BEFORE VeraCrypt
 //      opens (so the message does not cover VeraCrypt's window), then continue without typing.
@@ -46,13 +46,7 @@
 //     never field references like {PASSWORD} - no secret can reach the command line.
 //   * The password is never passed on the command line (VeraCrypt's /p would expose it to other
 //     programs and to logs).
-//
-// HISTORY
-//   1.0.x: this logic lived in KeepassVeraCryptMountExt.OnVeraCryptMenuItemClicked and
-//          PwEntryExtension.ToVeraCryptArguments (string concatenation, ShellExecute,
-//          WaitForInputIdle + blind auto-type, {DB_DIR} broken because no database was passed).
-//   2.0.0 (2026-11): rewritten as this class.
-//   2.0.1 (2026-12): Auto-Type no longer changes VeraCrypt's arguments (no /secureDesktop).
+//   * The arguments do not depend on Auto-Type.
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
@@ -85,9 +79,9 @@ namespace KeePassVeraCryptMount
 
         public void Mount(PwEntry entry, PwDatabase database)
         {
-            if (entry == null || database == null || !database.IsOpen)
+            if (!database.IsOpen)
             {
-                return;
+                return; // KeePass locked it while the mount dialog was open
             }
 
             if (this.pending != null)
@@ -109,12 +103,13 @@ namespace KeePassVeraCryptMount
 
             MountSettings settings = MountSettings.ReadFrom(entry);
             bool autoType = settings.AutoType && entry.GetAutoTypeEnabled();
+            string volume;
             List<string> arguments;
             try
             {
                 var resolver = new PathResolver(Platform.Current, GetAppDirectory(),
                     text => ExpandPlaceholders(text, entry, database));
-                string volume = resolver.ResolveVolume(settings.Volume);
+                volume = resolver.ResolveVolume(settings.Volume);
                 List<string> keyFiles = resolver.ResolveKeyFiles(settings.KeyFiles);
                 arguments = VeraCryptArguments.Build(settings, volume, keyFiles, Platform.Current,
                     VeraCryptInfo.GetVersion(executable));
@@ -150,7 +145,7 @@ namespace KeePassVeraCryptMount
             }
 
             var operation = new PendingAutoType(this.host, entry, database, process,
-                PasswordWindowProbe.ForCurrentPlatform(), PluginOptions.GetAutoTypeTimeout(this.host));
+                PasswordWindowProbe.ForCurrentPlatform(volume), PluginOptions.GetAutoTypeTimeout(this.host));
             operation.Finished += this.OnPendingFinished;
             this.pending = operation;
             operation.Start();
@@ -167,23 +162,17 @@ namespace KeePassVeraCryptMount
             }
         }
 
-        internal static string GetAppDirectory()
+        private static string GetAppDirectory()
         {
             return UrlUtil.GetFileDirectory(WinUtil.GetExecutable(), false, false);
         }
 
         /// <summary>
         /// Expands only path placeholders ({APPDIR}, {DB_DIR}, {DB_PATH}, ...) and %ENVIRONMENT%
-        /// variables (KeePass source: Util/Spr/SprEngine.cs). The database must be passed for the
-        /// {DB_*} placeholders (1.0.x passed null, so they never worked).
+        /// variables (KeePass source: Util/Spr/SprEngine.cs). The {DB_*} placeholders need the database.
         /// </summary>
-        internal static string ExpandPlaceholders(string text, PwEntry entry, PwDatabase database)
+        private static string ExpandPlaceholders(string text, PwEntry entry, PwDatabase database)
         {
-            if (string.IsNullOrEmpty(text))
-            {
-                return string.Empty;
-            }
-
             return SprEngine.Compile(text, new SprContext(entry, database,
                 SprCompileFlags.Paths | SprCompileFlags.EnvVars));
         }
@@ -193,13 +182,7 @@ namespace KeePassVeraCryptMount
             elevated = false;
             var psi = new ProcessStartInfo(executable, CommandLine.Join(arguments, Platform.Current));
             psi.UseShellExecute = false; // start VeraCrypt directly, no shell, and get its process ID
-            try
-            {
-                psi.WorkingDirectory = Path.GetDirectoryName(executable); // not KeePass' current folder
-            }
-            catch (ArgumentException)
-            {
-            }
+            psi.WorkingDirectory = Path.GetDirectoryName(executable); // not KeePass' current folder
 
             if (Platform.IsUnix && autoType &&
                 !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")) &&
@@ -227,7 +210,7 @@ namespace KeePassVeraCryptMount
                 return null;
             }
 
-            // VeraCrypt.exe requires administrator rights: let Windows ask (UAC), as 1.0.x did.
+            // VeraCrypt.exe requires administrator rights: let Windows ask (UAC).
             try
             {
                 psi.UseShellExecute = true;
@@ -246,7 +229,7 @@ namespace KeePassVeraCryptMount
             MessageService.ShowWarning(LanguageTexts.MountErrorTitle, message);
         }
 
-        private static void SetStatus(IPluginHost host, string text)
+        internal static void SetStatus(IPluginHost host, string text)
         {
             try
             {
@@ -259,13 +242,9 @@ namespace KeePassVeraCryptMount
 
         private void OnPendingFinished(object sender, EventArgs e)
         {
-            var operation = sender as PendingAutoType;
-            if (operation != null)
-            {
-                operation.Finished -= this.OnPendingFinished;
-            }
-
-            if (ReferenceEquals(this.pending, operation))
+            var operation = (PendingAutoType)sender;
+            operation.Finished -= this.OnPendingFinished;
+            if (this.pending == operation)
             {
                 this.pending = null;
             }

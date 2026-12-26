@@ -28,41 +28,37 @@
 // WHAT
 //   For each choice: the value stored in the entry, the name shown in the list, and the value
 //   passed to VeraCrypt's /hash (Windows) or --hash= (Linux). "Autodetection" passes nothing:
-//   VeraCrypt then tries every KDF (Argon2 too), which always works but takes longer, most of all
-//   with Argon2 (it is slow on purpose).
+//   VeraCrypt then tries every KDF, which always works but takes longer, most of all with Argon2.
 //
 // COMPATIBILITY CONTRACT
 //   StoredValue strings are written into entries ("veracrypt.option.pkcs5") and must never change.
-//   1.0.x stored "HMAC-SHA-512", "HMAC-Whirlpool", "HMAC-SHA-256  " (with two trailing spaces, a
-//   1.0.x bug), "HMAC-RIPEMD-160" and "HMAC-Streebog"; FromStoredValue() trims and ignores case,
-//   so all of them are recognised. 2.0.0 added "HMAC-BLAKE2s-256" and "Argon2id". An unknown
+//   Version 1.0.x stored "HMAC-SHA-512", "HMAC-Whirlpool", "HMAC-SHA-256  " (with two trailing
+//   spaces), "HMAC-RIPEMD-160" and "HMAC-Streebog"; FromStoredValue() trims and ignores case, so
+//   all of them are recognized. "HMAC-BLAKE2s-256" and "Argon2id" were added in 2.0.0. An unknown
 //   stored value is shown as "Unknown: ..." and never passed to VeraCrypt (VeraCryptArguments).
-//   The same database used with plugin 1.0.x (older KeePass elsewhere): 1.0.x passes the text after
-//   "HMAC-" to VeraCrypt, so "HMAC-BLAKE2s-256" still works there, while "Argon2id" ends in
-//   VeraCrypt's "command line error" (use Autodetection for such shared entries).
+//   If plugin 1.0.x opens the same database, it passes the text after "HMAC-" to VeraCrypt:
+//   "HMAC-BLAKE2s-256" works there, while "Argon2id" ends in VeraCrypt's "command line error" (use
+//   Autodetection for such shared entries).
 //
-// WHERE THE VALUES COME FROM (VeraCrypt source, tags 1.26.29 to 1.26.31, checked November 2026)
-//   Display names: VeraCrypt's own names in its password dialog, get_pkcs5_prf_name() in
+// WHERE THE VALUES COME FROM (VeraCrypt source, tags 1.26.29 to 1.26.31)
+//   Display names: VeraCrypt's own names in its Windows password dialog, get_kdf_name() in
 //     src/Common/Pkcs5.c, in VeraCrypt's order (ids SHA512, WHIRLPOOL, SHA256, BLAKE2S, STREEBOG,
-//     ARGON2 in src/Common/Crypto.h). Older VeraCrypt versions showed "HMAC-SHA-512" etc.
+//     ARGON2 in src/Common/Crypto.h). Older Windows versions and VeraCrypt for Linux
+//     (src/Volume/Pkcs5Kdf.h) show "HMAC-SHA-512" etc.
 //   Windows /hash: src/Mount/Mount.c "case OptionPkcs5": sha512, sha256, blake2s, blake2s-256,
 //     else HashGetIdByName() (src/Common/Crypto.c), case-insensitive; anything unknown makes
 //     VeraCrypt stop with "command line error".
 //   Argon2: added in VeraCrypt 1.26.29. The names "Argon2"/"Argon2id" for /hash exist since
-//     1.26.30 (1.26.29 for Windows only knew the internal table name "BLAKE2b-512"), hence
+//     1.26.30 (1.26.29 for Windows only knows the internal table name "BLAKE2b-512"), hence
 //     MinimumWindowsVersion. Linux: --hash=Argon2id since 1.26.29 (FindKdfAlgorithm()).
 //   Linux --hash: src/Main/CommandLineInterface.cpp FindKdfAlgorithm(): KDF names, hash names
 //     and alternative names (SHA512, SHA256, BLAKE2s, Whirlpool, Streebog), case-insensitive.
-//   Removed: RIPEMD-160 (and TrueCrypt mode) in VeraCrypt 1.26.7 -> kept as a clearly marked
-//     legacy choice for old entries, refused with a message for VeraCrypt 1.26.7 and later.
+//   RIPEMD-160 (and TrueCrypt mode): removed in VeraCrypt 1.26.7. The choice stays for old entries
+//     and is refused with a message for VeraCrypt 1.26.7 and later.
 //
 // WHEN VERACRYPT CHANGES
-//   Check the places above, add new choices before the legacy entry (never rename StoredValue),
-//   and extend the tests KdfValues / KdfListMatchesVeraCrypt (tests/KeePassVeraCryptMount.Tests).
-//
-// HISTORY
-//   1.0.x: a fixed string list in the designer; the value after "HMAC-" was passed to VeraCrypt.
-//   2.0.0 (2026-11): this file; Argon2 and BLAKE2s added, names as in VeraCrypt 1.26.
+//   Check the places above, add new choices before RIPEMD-160 (never rename StoredValue), and
+//   extend the tests KdfValues / KdfListMatchesVeraCrypt (tests/KeePassVeraCryptMount.Tests).
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
@@ -100,11 +96,6 @@ namespace KeePassVeraCryptMount
 
         /// <summary>True for RIPEMD-160, which VeraCrypt 1.26.7 removed completely.</summary>
         public bool RemovedInVeraCrypt126 { get; private set; }
-
-        public bool IsAutoDetection
-        {
-            get { return this.WindowsArgument == null; }
-        }
 
         public string ArgumentFor(TargetPlatform platform)
         {

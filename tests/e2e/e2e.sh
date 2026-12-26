@@ -1,22 +1,27 @@
 #!/bin/bash
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
-# End-to-end test on Linux: real KeePass 2.62 (Mono) + plugin + a fake "veracrypt" program.
+# GUI test on Linux: real KeePass 2.62 (Mono) + plugin + a fake "veracrypt" program.
 #   e2e.sh PLUGIN_FILE OUT_DIR SCENARIO
 # Scenarios:
 #   normal   - fake VeraCrypt shows a password window (zenity, same PID) -> password must arrive there
 #   nowindow - fake VeraCrypt never shows a window while another program's window ("victim")
 #              has the focus -> nothing may be typed anywhere
+#   msgbox   - fake VeraCrypt shows only a message box ("already mounted") -> it must stay open
 #   steal    - fake VeraCrypt shows its window, then another window is activated -> the plugin
 #              must bring VeraCrypt back or not type; the victim must receive nothing
 #   stealrand - the same, at a random moment 0-1.2 s after the password window appears
 #   atoff    - Auto-Type disabled in the entry -> message first, VeraCrypt starts, nothing typed
+#   noactive - no active window is reported while the password window appears (as on Wayland with a
+#              native Wayland program in front) -> the plugin must wait, then type the password
+#   notitle  - the window title cannot be read right before typing -> nothing may be typed
+#   noxdotool - xdotool is not installed -> the plugin must say so and type nothing
 set -eu
 # shellcheck source=tests/e2e/common.sh
 source "$REPO/tests/e2e/common.sh"
 PLATFORM=linux
 PLUGIN="$1"; OUT="$2"; SCENARIO="$3"
 case "$SCENARIO" in
-  normal|nowindow|steal|stealrand|atoff) ;;
+  normal|nowindow|msgbox|steal|stealrand|atoff|noactive|notitle|noxdotool) ;;
   *) fail "unknown scenario" ;;
 esac
 KPSRC=${KPSRC:-$REPO/lib/KeePass}
@@ -29,7 +34,8 @@ cp -r "$KPSRC" "$OUT/kp"
 cp "$PLUGIN" "$OUT/kp/Plugins/"
 touch "$OUT/vc/test volume.hc"
 
-# Replace the shell with Zenity so the test prompt has the launched process ID.
+# Replace the shell with Zenity so the test windows have the launched process ID. The titles are
+# those of VeraCrypt for Linux: the password window names the volume path, a message box does not.
 FAKE="$OUT/vc/veracrypt"
 cat > "$FAKE" <<'EOF'
 #!/bin/bash
@@ -37,11 +43,48 @@ set -eu
 cd "$(dirname "$0")"
 printf '%s\n' "$@" > argv.txt
 echo $$ > pid.txt
-if [[ "$FAKEVC_MODE" == nowindow ]]; then exec sleep 25; fi
-exec zenity --password --title="Enter password for test volume.hc" > typed.txt
+volume="${!#}"   # last argument
+case "$FAKEVC_MODE" in
+  nowindow) exec sleep 25 ;;
+  msgbox) exec zenity --info --title=VeraCrypt --text="The volume is already mounted." ;;
+  noactive) touch no-active-window ;;
+esac
+exec zenity --password --title="Enter password for $volume" > typed.txt
 EOF
 export FAKEVC_MODE=$SCENARIO
 chmod +x "$FAKE"
+
+# The search path of KeePass and the plugin. The test itself always uses the real xdotool.
+MONO=$(command -v mono); KPPATH=$PATH
+case "$SCENARIO" in
+  noactive|notitle)
+    # The real xdotool, except for one query, which stays unanswered and is recorded.
+    mkdir "$OUT/bin"
+    cat > "$OUT/bin/xdotool" <<EOF
+#!/bin/bash
+case "$SCENARIO \$1" in
+  "noactive getactivewindow") hold="$OUT/vc/no-active-window" ;;
+  # Each check of the plugin starts with a search and ends with the focus. A title query after
+  # that is the one right before typing.
+  "notitle search") rm -f "$OUT/vc/checked" ;;
+  "notitle getwindowfocus") touch "$OUT/vc/checked" ;;
+  "notitle getwindowname") hold="$OUT/vc/checked" ;;
+esac
+if [[ -n "\${hold:-}" && -e "\$hold" ]]; then
+  echo "\$*" >> "$OUT/unanswered.txt"
+  exit 1
+fi
+exec "$(command -v xdotool)" "\$@"
+EOF
+    chmod +x "$OUT/bin/xdotool"
+    KPPATH=$OUT/bin:$PATH ;;
+  noxdotool)
+    # Every installed program except xdotool.
+    mkdir "$OUT/bin"
+    for dir in ${PATH//:/ }; do ln -s "$dir"/* "$OUT/bin/" 2>/dev/null || true; done
+    rm "$OUT/bin/xdotool"
+    KPPATH=$OUT/bin ;;
+esac
 
 # --- KeePass configuration: plugin options, no update check, short timeout --------------
 cat > "$OUT/kp/KeePass.config.xml" <<EOF
@@ -61,7 +104,7 @@ mono "$TESTS" makedb "$OUT/vc/test.kdbx" "master" "$SECRET" "{DB_DIR}/test volum
 
 start_display
 
-( cd "$OUT/kp" && exec mono KeePass.exe "$OUT/vc/test.kdbx" -pw:master ) >"$OUT/keepass.log" 2>&1 &
+( cd "$OUT/kp" && PATH=$KPPATH exec "$MONO" KeePass.exe "$OUT/vc/test.kdbx" -pw:master ) >"$OUT/keepass.log" 2>&1 &
 KPID=$!
 
 # Wait for the main window, select the entry, open the context menu, click "Mount volume".
@@ -86,7 +129,7 @@ if [ "$SCENARIO" = atoff ]; then
   sleep 2.5; import -window root "$OUT/2b_atoff_message.png" 2>/dev/null; xdotool key Return
 fi
 capture_result
-if [[ "$SCENARIO" == atoff ]]; then
-  grep -Fq 'Enter password for test volume.hc' "$OUT/windows.txt" || fail "password dialog missing"
+if [[ "$SCENARIO" == atoff || "$SCENARIO" == notitle || "$SCENARIO" == noxdotool ]]; then
+  grep -Fqx "Enter password for $OUT/vc/test volume.hc" "$OUT/windows.txt" || fail "password dialog missing"
 fi
 check_result

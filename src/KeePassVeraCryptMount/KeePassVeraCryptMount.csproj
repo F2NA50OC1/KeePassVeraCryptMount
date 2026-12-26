@@ -1,16 +1,15 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
   <!--
     One project file for two uses:
-    1. "dotnet build" / Visual Studio 2019+ builds KeePassVeraCryptMount.dll.
+    1. "dotnet build" builds KeePassVeraCryptMount.dll (SDK version: global.json).
     2. KeePass compiles the plugin from source when it is packaged as a .plgx file. KeePass only
        reads AssemblyName and the explicit Compile / EmbeddedResource / Reference items below,
        so every source file must be listed here (no wildcards), and the code must stay
        compatible with C# 5: KeePass on Windows uses the C# 5 compiler of .NET Framework 4.x.
        LangVersion 5 makes "dotnet build" enforce that.
     Do not reference files outside this folder: KeePass 2.62 refuses PLGX files that contain
-    paths like ..\..\License.txt (that is what broke version 1.0.7).
-    The plugin has no embedded resources and no icon of its own; its few button icons are
-    KeePass' own (Resources.cs).
+    paths like ..\..\License.txt.
+    The plugin has no embedded resources; its button icons are KeePass' own (Resources.cs).
     New source file? Add a Compile item here, then run tools/build.sh (see docs/MAINTAINING.md).
     "-p:UpdateCheck=true" compiles the update-check build (symbol UPDATE_CHECK). KeePass does not
     read DefineConstants, so tools/build.sh puts "#define UPDATE_CHECK" at the top of every C#

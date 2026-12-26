@@ -1,6 +1,6 @@
 #!/bin/bash
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
-# End-to-end test of the WINDOWS code path: KeePass 2.62 for Windows running in Wine (wine-mono),
+# GUI test of the Windows code: KeePass 2.62 for Windows running in Wine (wine-mono),
 # the plugin, and a fake VeraCrypt.exe that shows a real Win32 password dialog (#32770 + ES_PASSWORD).
 #   wine_e2e.sh PLUGIN_FILE OUT_DIR SCENARIO
 #   (normal | nowindow | msgbox | tokenpin | pimfocus | steal | stealrand; see fakevc.c)
@@ -77,7 +77,7 @@ xdotool mousemove "$EX" "$EY" click 3; sleep 1.5
 import -window root "$OUT/2_menu.png" 2>/dev/null
 xdotool mousemove $((EX + 40)) $((EY + 12)) click 1
 capture_result
-for file in argv.txt ready.txt typed.txt pim.txt unexpected.txt pid.txt; do
+for file in argv.txt ready.txt typed.txt pim.txt unexpected.txt; do
   if [[ -f "$C/vc/$file" ]]; then cp "$C/vc/$file" "$OUT/"; fi
 done
 check_result

@@ -33,22 +33,11 @@
 //   Cancel / Esc - closes without saving (anything saved with Apply stays saved).
 //
 // CONTROLS -> SETTINGS
-//   All values go through MountSettings (field names: EntryStrings). The layout lives in
-//   VeraCryptMountForm.Designer.cs (Visual Studio designer code, edited by hand in 2.0.0: tool tips
-//   are set in the constructor below from LanguageTexts, there is no .resx).
+//   All values go through MountSettings (field names: EntryStrings). The layout is in
+//   VeraCryptMountForm.Designer.cs; tool tips are set in the constructor from LanguageTexts.
 //   Linux: no label / removable / beep in VeraCrypt for Linux. These controls are hidden or
 //   disabled, but their stored values are kept unchanged when saving (the same database may be
 //   used on Windows too).
-//
-// HISTORY
-//   1.0.x: Mount used the previously saved settings; Apply + Cancel lost the changes; the PIM box
-//          showed a message box for every wrong key; "Use PIM"/"TrueCrypt mode" toggled the other
-//          controls blindly (could get out of sync); the entry's drive letter was replaced by
-//          "Auto" when it was in use at that moment; the label of an entry was erased when saved
-//          on Linux; a new icon handle was leaked each time the dialog opened.
-//   2.0.0 (2026-11): all of the above fixed; KDF list = VeraCrypt 1.26.31's list (KdfAlgorithms);
-//          Esc closes the dialog.
-//   2.0.1 (2026-12): list texts from LanguageTexts.
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
@@ -75,6 +64,7 @@ namespace KeePassVeraCryptMount
             this.applyCallback = applyCallback;
 
             InitializeComponent();
+            Platform.FitToSystemFont(this);
 
             this.CancelButton = this.btnCancel;
 
@@ -94,11 +84,7 @@ namespace KeePassVeraCryptMount
             this.button2.Text = Resources.FallbackText(this.button2.Image, "...");
             this.btnReloadDrives.Text = Resources.FallbackText(this.btnReloadDrives.BackgroundImage, "R");
 
-            this.PKCS5comboBox.Items.Clear();
             this.PKCS5comboBox.Items.AddRange(KdfAlgorithms.All);
-            this.PKCS5comboBox.SelectedIndex = 0;
-
-            this.FillDriveLetters(string.Empty);
 
             if (Platform.IsUnix)
             {
@@ -214,7 +200,7 @@ namespace KeePassVeraCryptMount
                 int pim;
                 if (!MountSettings.TryParsePim(pimText, out pim))
                 {
-                    this.ShowProblem(LanguageTexts.InvalidPim, this.PIMtextBox);
+                    ShowProblem(LanguageTexts.InvalidPim, this.PIMtextBox);
                     return null;
                 }
 
@@ -223,23 +209,23 @@ namespace KeePassVeraCryptMount
 
             if (!Platform.IsUnix && !VeraCryptArguments.IsValidLabel(s.Label))
             {
-                this.ShowProblem(LanguageTexts.InvalidLabel, this.labelTextBox);
+                ShowProblem(LanguageTexts.InvalidLabel, this.labelTextBox);
                 return null;
             }
 
             if (s.Volume.Length == 0)
             {
-                this.ShowProblem(LanguageTexts.NoVolumeSpecified, this.volumeTextBox);
+                ShowProblem(LanguageTexts.NoVolumeSpecified, this.volumeTextBox);
                 return null;
             }
 
             return s;
         }
 
-        private void ShowProblem(string message, Control control)
+        private static void ShowProblem(string message, Control control)
         {
             MessageService.ShowWarning(LanguageTexts.MountErrorTitle, message);
-            if (control != null && control.Visible && control.Enabled)
+            if (control.Visible && control.Enabled)
             {
                 control.Focus();
             }
@@ -265,11 +251,7 @@ namespace KeePassVeraCryptMount
                 return;
             }
 
-            if (this.applyCallback != null)
-            {
-                this.applyCallback(s);
-            }
-
+            this.applyCallback(s);
             this.btnApply.Enabled = false;
         }
 
@@ -297,7 +279,7 @@ namespace KeePassVeraCryptMount
 
                 if (sender == this.button2)
                 {
-                    this.keyFilesTextBox.Text = string.Join(";", dialog.FileNames); // format of 1.0.x
+                    this.keyFilesTextBox.Text = string.Join(";", dialog.FileNames);
                 }
                 else
                 {

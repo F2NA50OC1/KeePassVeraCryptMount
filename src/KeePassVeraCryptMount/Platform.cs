@@ -24,14 +24,15 @@
 
 // =================================================================================================
 // Platform.cs - Windows, or Linux/macOS (KeePass on Mono)
-// -------------------------------------------------------------------------------------------------
-// HISTORY
-//   1.0.x: Tools.Unix (from Environment.OSVersion).
-//   2.0.0 (2026-11): KeePass' own NativeLib.IsUnix().
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
 {
+    using System.Drawing;
+    using System.Windows.Forms;
+
+    using KeePass.UI;
+
     using KeePassLib.Native;
 
     internal static class Platform
@@ -42,6 +43,22 @@ namespace KeePassVeraCryptMount
         public static TargetPlatform Current
         {
             get { return IsUnix ? TargetPlatform.Unix : TargetPlatform.Windows; }
+        }
+
+        /// <summary>
+        /// Linux: KeePass shows every dialog in the font of the desktop. Set that font here and let the
+        /// dialog grow with it, like KeePass' own dialogs. Otherwise, a font of 11 points (GNOME's
+        /// default size) cuts off labels and leaves the buttons without text. Windows: no change.
+        /// </summary>
+        public static void FitToSystemFont(Form dialog)
+        {
+            if (IsUnix)
+            {
+                // First the mode: the layout's dimensions are dots per inch until then.
+                dialog.AutoScaleMode = AutoScaleMode.Font;
+                dialog.AutoScaleDimensions = new SizeF(6F, 13F); // character size of the layout's font
+                GlobalWindowManager.CustomizeControl(dialog);
+            }
         }
     }
 }

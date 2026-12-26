@@ -1,29 +1,27 @@
-# Testing the mount command and Auto-Type
+# GUI tests
 
-Use only the synthetic test database. These tests use a fake VeraCrypt and record test input,
-arguments, window titles and screenshots. Never substitute a real database, password or volume.
+These tests run the real KeePass with the plugin and a fake VeraCrypt. The fake records its arguments
+and the submitted password. Never use a real database, password or volume.
 
-## Check the runner without a desktop
+## Check the test scripts
 
-From the repository root, run `bash tests/e2e/test_runner.sh`. This checks the result parser
-and runs the real suite wrapper against short, controlled shell scripts. It requires Bash
-and standard Linux tools, including `cmp` and GNU `timeout`.
+`bash tests/e2e/test_runner.sh` checks the evaluation of the results. It needs only Bash and standard
+Linux tools, no desktop.
 
-A child must exit with status 0 and print exactly one result line reading `RESULT: PASS`.
-Missing or conflicting results, unknown scenarios, setup errors, timeouts and failures
-all make the suite exit nonzero. It continues through the remaining tests and shows the
-log path for each unsuccessful case.
+A case passes only if it ends with status 0 and prints exactly one line `RESULT: PASS`. A missing or
+contradictory result, an unknown scenario, a setup error or a timeout is a failure. The suite continues
+after a failure, prints the path of the log and ends with a nonzero status.
 
-## Run the GUI suite
+## Run the suite
 
-1. Follow [the build instructions](../../docs/MAINTAINING.md#5-build-and-test) to create
-   `dist/` and the test executable. Use KeePass 2.62 portable in `lib/KeePass` or set `KPSRC`.
-2. Install Mono, Xvfb, openbox, xdotool, xprop (x11-utils), zenity, Python 3, GNU coreutils and
+1. [Build](../../docs/MAINTAINING.md#5-build-and-test) `dist/` and the logic test program, which
+   creates the test database. KeePass 2.62 is expected in `lib/KeePass`, or in the folder `KPSRC`.
+2. Install Mono, Xvfb, openbox, xdotool, xsel, xprop (x11-utils), zenity, Python 3, GNU coreutils and
    ImageMagick (`import`).
-3. For the Windows tests, install Wine, wine-mono and MinGW-w64. Use a **disposable Wine
-   prefix** with wine-mono installed. The default is `$HOME/.wine-kpvcm`. Each run stops
-   the Wine server in that prefix and replaces its `drive_c/kp` and `drive_c/vc` directories.
-4. From the repository root, build the fake executable and run the suite.
+3. For the Windows code, install Wine with wine-mono and MinGW-w64. Use a **disposable Wine prefix**
+   (default `$HOME/.wine-kpvcm`): each case stops its Wine server and replaces its folders `drive_c/kp`
+   and `drive_c/vc`.
+4. From the repository root, build the fake VeraCrypt and start the suite:
 
 ```bash
 mkdir -p build/fakevc
@@ -31,61 +29,69 @@ x86_64-w64-mingw32-windres tests/e2e/fakevc.rc -O coff -o build/fakevc/r.o
 x86_64-w64-mingw32-gcc -municode -mwindows -o build/fakevc/VeraCrypt.exe \
     tests/e2e/fakevc.c build/fakevc/r.o -lshell32
 bash tests/e2e/run_all_e2e.sh
+DIST=$PWD/dist/update-check bash tests/e2e/run_all_e2e.sh
 ```
 
-The runner creates a fresh directory inside `RUNS` (default `/tmp/kpvcm-runs`).
-It runs 7 Linux/Mono and 8 Windows/Wine cases, including the DLL and PLGX, with the
-standard build in `dist/`. For the update-check build, run
-`DIST=$PWD/dist/update-check bash tests/e2e/run_all_e2e.sh`; the test configuration turns
-off KeePass' automatic update check, so these cases contact no server.
-The scripts allow 14 seconds after launching the mount, beyond the configured 10-second
-Auto-Type timeout, and each scenario has a 240-second overall timeout. Adjust `ENTRY_X` and
-`ENTRY_Y` on Linux or `ENTRY_DX` and `ENTRY_DY` in Wine if the KeePass layout differs.
+The suite has 11 cases on Linux and 8 in Wine, most with the DLL and three with the PLGX. The second
+command tests the update-check build. KeePass' automatic update check is off, so no case contacts a
+server. Each case gets a new folder below `RUNS` (default `/tmp/kpvcm-runs`).
 
-To run one case, supply a new output directory. For example, run
-`bash tests/e2e/e2e.sh dist/KeePassVeraCryptMount.dll /tmp/kpvcm-example normal`.
-Use `wine_e2e.sh` for Wine. The separate `kp_try_plugin.sh` only collects startup diagnostics.
+If the KeePass window has another layout, adjust the click position with `ENTRY_X` and `ENTRY_Y`
+(Linux) or `ENTRY_DX` and `ENTRY_DY` (Wine).
 
-## What a pass means
+One case, with a new output folder (for Wine: `wine_e2e.sh`):
 
-Every scenario checks the complete argument list from the test entry. Windows must start
-with `/q background` and omit `/secureDesktop`. Linux must start with `--background-task`.
-The volume path, read-only flag, PIM and hash must match. Windows also checks that the
-expected test dialog or no-window mode was reached.
+```bash
+bash tests/e2e/e2e.sh dist/KeePassVeraCryptMount.dll /tmp/kpvcm-example normal
+```
+
+## Scenarios
+
+Every scenario checks the complete argument list. The Windows list starts with `/q background` and has
+no `/secureDesktop`, the Linux list starts with `--background-task`. On Linux, the fake uses the titles
+of VeraCrypt: its password window names the volume path, its message box does not.
 
 | Scenario | Requirement |
 |---|---|
-| `normal` | The submitted password matches the synthetic value, including quotes, spaces and `&`. |
-| `nowindow` | The fake starts without a window. The other window receives no text. |
-| `msgbox` (Wine) | Only an error message box is requested. No password is submitted. |
-| `tokenpin` (Wine) | The PIN field stays untouched, including before pressing OK. |
-| `pimfocus` (Wine) | Focus starts on the PIM. No password or PIM text is entered. |
-| `steal`, `stealrand` | Another window takes focus immediately or after a random delay. It must receive no text. Any submitted password must be complete. |
-| `atoff` (Linux) | Auto-Type is disabled for the KeePass entry. The prompt appears without a submitted password. |
+| `normal` | The submitted password is exact, including quotes, spaces and `&`. |
+| `nowindow` | VeraCrypt shows no window. The other window receives nothing. |
+| `msgbox` | VeraCrypt shows only a message box. It stays open; a space or Enter would close it. |
+| `noactive` (Linux) | No active window is reported until one second after the password window appears. Nothing is typed before that, then the password is exact. |
+| `notitle` (Linux) | The title cannot be read right before typing. The plugin says that it could not confirm the window. Nothing is typed. |
+| `noxdotool` (Linux) | `xdotool` is not installed. The plugin says so. Nothing is typed. |
+| `tokenpin` (Wine) | VeraCrypt asks only for a token PIN. The field stays untouched. |
+| `pimfocus` (Wine) | The cursor is in the PIM field. Nothing is typed. |
+| `steal`, `stealrand` | Another window takes the focus at once or after a random delay. It receives nothing. A submitted password must be complete. |
+| `atoff` (Linux) | Auto-Type is off for the entry. The password window appears and stays empty. |
 
-### Checking the other window
+How the scripts check this:
 
-For each of the seven cases that use a second window, a separate control dialog must
-first record `x` followed by a space and a newline. The actual test then opens a fresh
-dialog. Only a single newline is a successful empty submission. Missing files,
-zero bytes, an extra space, or any other text fail the test.
+* **Other window.** Before the test, a control window must record `x`, a space and Enter. The other
+  window must then submit exactly one empty line.
+* **Focus switch.** A switch counts only if a record of all changes of the active window (`xprop -spy`)
+  contains the other window. KeePass or the plugin can take the focus back within milliseconds.
+* **Empty password window.** On Linux, the test presses Enter at the end, and an empty line must arrive.
+  In Wine, the fake records every change in a field that must stay untouched.
+* **Message text.** The text is copied with Ctrl+C from the message box.
 
-Window activation and Return use separate `xdotool` invocations. A chained key command
-can target the search result using an event that Zenity ignores. See the
-[xdotool event delivery notes](https://github.com/jordansissel/xdotool/blob/main/xdotool.pod#sendevent-notes).
-If the window stays open for four seconds after Enter, the case fails.
-A focus switch counts once the other window appears in a record of every change of the
-active window (`xprop -spy`). KeePass or the plugin can take the focus back within
-milliseconds, for example with KeePass' warning after an aborted Auto-Type, so a later
-check of the active window is not used. Without that record entry the case fails.
+A fake VeraCrypt cannot show the tray icon, automatic dismount or
+the Secure Desktop. For these, see the [Windows test](../../docs/MAINTAINING.md#windows-launch-order-test).
 
-Treat a single stray character as a failure. Preserve the first result and the delay
-in `delay.txt` for a randomized focus change. Report results from reruns separately.
+## Known failures
 
-On Windows the fake dialog records a marker on unexpected edits even if the dialog is
-never submitted. Zenity reports text on submission only. These tests cannot prove that
-a field was always empty or that focus changed at every possible instant.
+Keep the result of a failed run, repeat the case and report both results.
 
-A test double cannot verify tray ownership, automatic dismount or Windows desktop isolation.
-Complete the [native Windows checks](../../docs/MAINTAINING.md#windows-launch-order-test)
-with disposable volumes before publishing.
+### KeePass did not open the test database
+
+On Linux, a PLGX case can end with this message before the plugin is used. KeePass compiles a PLGX at
+its first start and sometimes ignores the database on its command line while doing so. In 60 starts
+each with KeePass 2.62 and Mono 6.8, this happened 6 times with a PLGX whose plugin does nothing, and
+never with the DLL.
+
+### A stray character in `stealrand`
+
+On Linux, `stealrand` can fail with one character in the other window. KeePass checks the active window
+before each key, but the focus can change between the check and the key. This happened in 50 of 359
+switches while KeePass was typing ([remaining risks](../../docs/SECURITY-REVIEW.md#remaining-risks)).
+More than one character, or a failure in `steal` or `nowindow`, has another cause: the test entry does
+not use two-channel obfuscation.

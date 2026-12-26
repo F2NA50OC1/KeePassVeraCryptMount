@@ -25,12 +25,8 @@
 // Tests for the KeePassVeraCryptMount plugin logic (command line building, quoting, settings,
 // path handling). Run:  mono KeePassVeraCryptMount.Tests.exe [standard|update-check]  (Linux)
 //                       KeePassVeraCryptMount.Tests.exe [standard|update-check]       (Windows)
-// Extra mode used by the end-to-end test script:
+// Extra mode used by the GUI test scripts:
 //                       ... makedb <file.kdbx> <master password> <entry password> <volume> [autotype=0|1]
-//
-// HISTORY
-//   2.0.1 (2026-12): check complete launch arguments with Auto-Type on and off.
-//          Check the update address and description against the requested build.
 
 using System;
 using System.Collections.Generic;
@@ -72,11 +68,11 @@ namespace KeePassVeraCryptMount.Tests
             Run("Windows arguments: minimal", WindowsMinimal);
             Run("Unix arguments: all options", UnixAllOptions);
             Run("TrueCrypt mode and RIPEMD-160 vs VeraCrypt version", LegacyOptions);
-            Run("Injection attempts are rejected or neutralised", InjectionAttempts);
+            Run("Injection attempts are rejected or neutralized", InjectionAttempts);
             Run("Old entries (version 1.0.7) are read correctly", OldEntryCompatibility);
             Run("Writing settings: change detection, no Auto-Type changes", WriteSettings);
             Run("PIM parsing", PimParsing);
-            Run("Drive letter normalisation", DriveLetters);
+            Run("Drive letter normalization", DriveLetters);
             Run("Path resolution (Windows rules)", PathsWindows);
             Run("Path resolution (Unix rules)", PathsUnix);
             Run("KDF values are accepted by VeraCrypt 1.26.31", KdfValues);
@@ -88,6 +84,7 @@ namespace KeePassVeraCryptMount.Tests
             Run("Unix keeps --background-task", UnixLaunch);
             Run("Timeout clamping", Timeouts);
             Run("Title filter used while typing", TitleFilter);
+            Run("Linux: the title identifies VeraCrypt's password window", LinuxWindowTitle);
             Run("Update address and description (" + expectedBuild + ")", () => UpdateAddress(expectedBuild == "update-check"));
 
             Console.WriteLine();
@@ -316,6 +313,8 @@ namespace KeePassVeraCryptMount.Tests
 
         // ------------------------------------------------------------------ argument building
 
+        private static readonly string[] NoKeyFiles = new string[0];
+
         private static MountSettings AllOptions()
         {
             var s = new MountSettings();
@@ -349,7 +348,7 @@ namespace KeePassVeraCryptMount.Tests
         private static void WindowsMinimal()
         {
             var s = new MountSettings();
-            List<string> args = VeraCryptArguments.Build(s, "ID:" + new string('A', 64), new string[0], TargetPlatform.Windows, null);
+            List<string> args = VeraCryptArguments.Build(s, "ID:" + new string('A', 64), NoKeyFiles, TargetPlatform.Windows, null);
             SameList(new[] { "/q", "background", "/v", "ID:" + new string('A', 64) }, args, "minimal");
         }
 
@@ -370,37 +369,37 @@ namespace KeePassVeraCryptMount.Tests
             tc.TrueCryptMode = true;
             tc.Pim = "77";
             tc.Kdf = "HMAC-SHA-512";
-            Throws<MountConfigurationException>(() => VeraCryptArguments.Build(tc, "C:\\v", null, TargetPlatform.Windows, new Version(1, 26, 31)), "TC mode on 1.26.31");
-            Throws<MountConfigurationException>(() => VeraCryptArguments.Build(tc, "C:\\v", null, TargetPlatform.Windows, new Version(1, 26, 7)), "TC mode on 1.26.7");
-            List<string> old = VeraCryptArguments.Build(tc, "C:\\v", null, TargetPlatform.Windows, new Version(1, 25, 9));
+            Throws<MountConfigurationException>(() => VeraCryptArguments.Build(tc, "C:\\v", NoKeyFiles, TargetPlatform.Windows, new Version(1, 26, 31)), "TC mode on 1.26.31");
+            Throws<MountConfigurationException>(() => VeraCryptArguments.Build(tc, "C:\\v", NoKeyFiles, TargetPlatform.Windows, new Version(1, 26, 7)), "TC mode on 1.26.7");
+            List<string> old = VeraCryptArguments.Build(tc, "C:\\v", NoKeyFiles, TargetPlatform.Windows, new Version(1, 25, 9));
             Check(old.Contains("/tc") && !old.Contains("/pim") && !old.Contains("/hash"), "TC mode on 1.25.9: " + Show(old));
-            Check(VeraCryptArguments.Build(tc, "C:\\v", null, TargetPlatform.Windows, null).Contains("/tc"), "TC mode, unknown version");
+            Check(VeraCryptArguments.Build(tc, "C:\\v", NoKeyFiles, TargetPlatform.Windows, null).Contains("/tc"), "TC mode, unknown version");
 
             var ripemd = new MountSettings();
             ripemd.Kdf = "HMAC-RIPEMD-160";
-            Throws<MountConfigurationException>(() => VeraCryptArguments.Build(ripemd, "C:\\v", null, TargetPlatform.Windows, new Version(1, 26, 7)), "RIPEMD on 1.26.7");
-            List<string> r = VeraCryptArguments.Build(ripemd, "C:\\v", null, TargetPlatform.Windows, new Version(1, 25, 9));
+            Throws<MountConfigurationException>(() => VeraCryptArguments.Build(ripemd, "C:\\v", NoKeyFiles, TargetPlatform.Windows, new Version(1, 26, 7)), "RIPEMD on 1.26.7");
+            List<string> r = VeraCryptArguments.Build(ripemd, "C:\\v", NoKeyFiles, TargetPlatform.Windows, new Version(1, 25, 9));
             Check(r.Contains("ripemd160"), "RIPEMD on 1.25.9: " + Show(r));
         }
 
         private static void InjectionAttempts()
         {
-            // Values below would have added a password / extra options with the old string concatenation.
+            // Without checks and quoting, these values would add a password or other options.
             var s = new MountSettings();
             s.Label = "x\" /p \"secret";
-            Throws<MountConfigurationException>(() => VeraCryptArguments.Build(s, "C:\\v", null, TargetPlatform.Windows, null), "quote in label");
+            Throws<MountConfigurationException>(() => VeraCryptArguments.Build(s, "C:\\v", NoKeyFiles, TargetPlatform.Windows, null), "quote in label");
 
             s = new MountSettings();
             s.Pim = "1 /p secret";
-            Throws<MountConfigurationException>(() => VeraCryptArguments.Build(s, "C:\\v", null, TargetPlatform.Windows, null), "PIM with text");
+            Throws<MountConfigurationException>(() => VeraCryptArguments.Build(s, "C:\\v", NoKeyFiles, TargetPlatform.Windows, null), "PIM with text");
 
             s = new MountSettings();
             s.Kdf = "HMAC-SHA-512 /p secret";
-            Throws<MountConfigurationException>(() => VeraCryptArguments.Build(s, "C:\\v", null, TargetPlatform.Windows, null), "KDF with text");
+            Throws<MountConfigurationException>(() => VeraCryptArguments.Build(s, "C:\\v", NoKeyFiles, TargetPlatform.Windows, null), "KDF with text");
 
             s = new MountSettings();
             s.DriveLetter = "X /p secret";
-            List<string> args = VeraCryptArguments.Build(s, "C:\\v", null, TargetPlatform.Windows, null);
+            List<string> args = VeraCryptArguments.Build(s, "C:\\v", NoKeyFiles, TargetPlatform.Windows, null);
             Check(!args.Contains("/letter") && !args.Contains("/p"), "bad drive letter ignored: " + Show(args));
 
             var resolver = WindowsResolver(new[] { "C:\\v.hc" });
@@ -408,12 +407,12 @@ namespace KeePassVeraCryptMount.Tests
             Throws<MountConfigurationException>(() => resolver.ResolveKeyFiles("C:\\k\n/p secret"), "newline in key file");
 
             // A volume path with spaces and quotes stays ONE argument on Linux.
-            List<string> unix = VeraCryptArguments.Build(new MountSettings(), "/tmp/a\" --password=x \"b.hc", null, TargetPlatform.Unix, null);
+            List<string> unix = VeraCryptArguments.Build(new MountSettings(), "/tmp/a\" --password=x \"b.hc", NoKeyFiles, TargetPlatform.Unix, null);
             Check(unix.Count == 2 && unix[1] == "/tmp/a\" --password=x \"b.hc", "unix volume as one argument: " + Show(unix));
             Check(CommandLine.Join(unix, TargetPlatform.Unix) == "--background-task \"/tmp/a\\\" --password=x \\\"b.hc\"", "unix quoting");
 
             // The password itself is never part of the arguments.
-            foreach (string a in VeraCryptArguments.Build(AllOptions(), "C:\\v", null, TargetPlatform.Windows, null))
+            foreach (string a in VeraCryptArguments.Build(AllOptions(), "C:\\v", NoKeyFiles, TargetPlatform.Windows, null))
             {
                 Check(a != "/p" && a != "/password", "no password option");
             }
@@ -450,7 +449,7 @@ namespace KeePassVeraCryptMount.Tests
         private static void OldEntryCompatibility()
         {
             MountSettings s = MountSettings.ReadFrom(OldEntry());
-            Check(s.Enabled && s.HideDialog && s.AutoType && s.ReadOnly && s.Explore && !s.Removable, "flags");
+            Check(s.HideDialog && s.AutoType && s.ReadOnly && s.Explore && !s.Removable, "flags");
             Equal("C:\\Data\\vault.hc", s.Volume, "volume");
             Equal("K", s.DriveLetter, "drive");
             Equal("HMAC-SHA-256", s.Kdf, "kdf (trailing spaces of old versions)");
@@ -471,12 +470,12 @@ namespace KeePassVeraCryptMount.Tests
         {
             PwEntry e = OldEntry();
             MountSettings s = MountSettings.ReadFrom(e);
-            Check(s.WriteTo(e), "first write normalises old values -> changed");
+            Check(s.WriteTo(e), "first write normalizes old values -> changed");
             Check(!e.Strings.Exists("veracrypt.option.quit"), "obsolete field removed");
             Equal("K:\\", e.Strings.ReadSafe("veracrypt.drive"), "drive stored in old format");
             Equal("HMAC-SHA-256", e.Strings.ReadSafe("veracrypt.option.pkcs5"), "kdf stored");
             Check(e.Strings.Get("veracrypt.option.pim").IsProtected, "PIM stays protected");
-            Equal("123", e.Strings.ReadSafe("veracrypt.option.pim"), "PIM normalised");
+            Equal("123", e.Strings.ReadSafe("veracrypt.option.pim"), "PIM normalized");
             Check(!MountSettings.ReadFrom(e).WriteTo(e), "second write -> unchanged");
 
             Equal("{PASSWORD}{ENTER}", e.AutoType.DefaultSequence, "auto-type sequence untouched");
@@ -519,7 +518,7 @@ namespace KeePassVeraCryptMount.Tests
 
         // ------------------------------------------------------------------ paths
 
-        /// <summary>Minimal Windows path normaliser (the test may run on Linux).</summary>
+        /// <summary>Minimal Windows path normalizer (the test may run on Linux).</summary>
         private static string WindowsFullPath(string path)
         {
             string prefix = path.StartsWith("\\\\") ? "\\\\" : path.Substring(0, 2) + "\\";
@@ -568,8 +567,8 @@ namespace KeePassVeraCryptMount.Tests
             Equal("D:\\Safe\\vault.hc", r.ResolveVolume("{DB_DIR}\\vault.hc"), "placeholder");
             Equal("C:\\Program Files\\KeePass Password Safe 2\\portable.hc", r.ResolveVolume("portable.hc"), "relative to KeePass folder");
             Equal("C:\\Program Files\\Containers\\up.hc", r.ResolveVolume("..\\Containers\\up.hc"), "relative with ..");
-            Equal("C:\\a b\\v.hc", r.ResolveVolume("\"C:\\a b\\v.hc\""), "quotes added by old users are removed");
-            Equal("ID:" + new string('A', 64), r.ResolveVolume("id:" + new string('a', 64)), "volume ID normalised");
+            Equal("C:\\a b\\v.hc", r.ResolveVolume("\"C:\\a b\\v.hc\""), "quotes around a path are removed");
+            Equal("ID:" + new string('A', 64), r.ResolveVolume("id:" + new string('a', 64)), "volume ID normalized");
             Equal("\\Device\\Harddisk1\\Partition2", r.ResolveVolume("\\Device\\Harddisk1\\Partition2"), "device path");
             Equal("\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\", r.ResolveVolume("\\\\?\\Volume{01234567-89ab-cdef-0123-456789abcdef}\\"), "volume name");
             Throws<MountConfigurationException>(() => r.ResolveVolume("ID:1234"), "short ID");
@@ -584,14 +583,14 @@ namespace KeePassVeraCryptMount.Tests
 
         private static void PathsUnix()
         {
-            var files = new HashSet<string> { "/opt/keepass/c.hc", "/home/me/v 1.hc", "/home/me/k,1" };
-            var r = new PathResolver(TargetPlatform.Unix, "/opt/keepass", s => s.Replace("{DB_DIR}", "/home/me"),
+            var files = new HashSet<string> { "/opt/keepass/c.hc", "/home/user/v 1.hc", "/home/user/k,1" };
+            var r = new PathResolver(TargetPlatform.Unix, "/opt/keepass", s => s.Replace("{DB_DIR}", "/home/user"),
                 files.Contains, d => false, p => p);
             Equal("/opt/keepass/c.hc", r.ResolveVolume("c.hc"), "relative");
-            Equal("/home/me/v 1.hc", r.ResolveVolume("{DB_DIR}/v 1.hc"), "placeholder");
+            Equal("/home/user/v 1.hc", r.ResolveVolume("{DB_DIR}/v 1.hc"), "placeholder");
             Equal("/dev/sdb1", r.ResolveVolume("/dev/sdb1"), "device");
             Throws<MountConfigurationException>(() => r.ResolveVolume("ID:" + new string('A', 64)), "IDs are Windows only");
-            SameList(new[] { "/home/me/k,1" }, r.ResolveKeyFiles("{DB_DIR}/k,1"), "key file with comma");
+            SameList(new[] { "/home/user/k,1" }, r.ResolveKeyFiles("{DB_DIR}/k,1"), "key file with comma");
         }
 
         // ------------------------------------------------------------------ misc
@@ -604,7 +603,7 @@ namespace KeePassVeraCryptMount.Tests
             var linux = new[] { "hmac-sha-512", "hmac-sha-256", "hmac-blake2s-256", "hmac-whirlpool", "hmac-streebog", "argon2", "argon2id", "sha-512", "sha512", "sha-256", "sha256", "blake2s-256", "blake2s", "whirlpool", "streebog" };
             foreach (KdfChoice k in KdfAlgorithms.All)
             {
-                if (k.IsAutoDetection || k.RemovedInVeraCrypt126)
+                if (k == KdfAlgorithms.AutoDetection || k.RemovedInVeraCrypt126)
                 {
                     continue;
                 }
@@ -615,7 +614,7 @@ namespace KeePassVeraCryptMount.Tests
 
             Check(KdfAlgorithms.FromStoredValue("") == KdfAlgorithms.AutoDetection, "empty -> auto");
             Check(KdfAlgorithms.FromStoredValue("hmac-whirlpool").ArgumentFor(TargetPlatform.Unix) == "whirlpool", "case-insensitive");
-            Check(KdfAlgorithms.FromStoredValue("  ").IsAutoDetection, "blank -> auto");
+            Check(KdfAlgorithms.FromStoredValue("  ") == KdfAlgorithms.AutoDetection, "blank -> auto");
             Check(KdfAlgorithms.FromStoredValue("nonsense") == null, "unknown");
         }
 
@@ -630,7 +629,7 @@ namespace KeePassVeraCryptMount.Tests
         {
             Check(PluginOptions.ClampTimeout(-5) == 10000, "min");
             Check(PluginOptions.ClampTimeout(3000) == 10000, "1.0.x default (3 s) is raised to 10 s");
-            Check(PluginOptions.ClampTimeout(long.MaxValue) == 60000, "max (old version: cast to int could become negative = wait forever)");
+            Check(PluginOptions.ClampTimeout(long.MaxValue) == 60000, "max");
             Check(PluginOptions.ClampTimeout(25000) == 25000, "normal");
         }
 
@@ -641,7 +640,7 @@ namespace KeePassVeraCryptMount.Tests
                 System.Text.RegularExpressions.Regex.IsMatch(title.Trim(), filter.Substring(2, filter.Length - 4),
                     System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
-            foreach (string vc in new[] { "Enter password for \"C:\\Vol\\a b (1).hc\"", "Enter password for /home/me/x.hc", "Title [x]+?*^$.|(){}#" })
+            foreach (string vc in new[] { "Enter password for \"C:\\Vol\\a b (1).hc\"", "Enter password for /home/user/x.hc", "Title [x]+?*^$.|(){}#" })
             {
                 string filter = TypingSafeguards.BuildTitleFilter(vc);
                 Check(filter.StartsWith("//") && filter.EndsWith("//"), "KeePass regex filter syntax");
@@ -650,7 +649,7 @@ namespace KeePassVeraCryptMount.Tests
                 Check(keePassMatches("VICTIM", filter), "other window aborts");
                 Check(keePassMatches(vc + " - Chat", filter), "title that only starts like VeraCrypt's aborts");
                 Check(keePassMatches("", filter), "window without title aborts");
-                Check(TypingSafeguards.IsOwnFilter(filter), "own filter is recognised (clean-up after a crash)");
+                Check(TypingSafeguards.IsOwnFilter(filter), "own filter is recognized (clean-up after a crash)");
             }
 
             Check(TypingSafeguards.BuildTitleFilter("  ") == null && TypingSafeguards.BuildTitleFilter(null) == null, "no filter for empty title");
@@ -658,20 +657,67 @@ namespace KeePassVeraCryptMount.Tests
                   && !TypingSafeguards.IsOwnFilter(null), "user's own abort filters are never removed");
         }
 
+        private static void LinuxWindowTitle()
+        {
+            // Volume path and title of the password window, recorded with VeraCrypt 1.26.31 for Linux
+            // (English). Up to 1.26.30 the title always contains the complete path.
+            string[][] recorded =
+            {
+                new[] { "/tmp/tt/v/a.hc", "Enter password for /tmp/tt/v/a.hc" },
+                new[] { "/tmp/tt/v/c", "Enter password for /tmp/tt/v/c" },
+                new[] { "/tmp/tt/v/VeraCrypt", "Enter password for /tmp/tt/v/VeraCrypt" },
+                new[] { "/tmp/tt/v/Übergröße/Müller.hc", "Enter password for /tmp/tt/v/Übergröße/Müller.hc" },
+                new[] { "/tmp/tt/v/Projects 2026/Clients and contracts/Archive/vault.hc", "Enter password for /tmp/tt/v/Projects 2026/Client\u2026/vault.hc" },
+                new[] { "/tmp/tt/v/Company confidential backup 2026.hc", "Enter password for Company confidential backup 2026.hc" },
+                new[] { "/tmp/tt/v/Company confidential backup volume 2026.hc", "Enter password for Company confidenti\u2026up volume 2026.hc" },
+                new[] { "/tmp/tt/v/Company confidential backup volume of the year 2026, part 2.hc", "Enter password for Company confidentia\u2026ar 2026, part 2.hc" },
+                new[] { "/tmp/tt/v/データ保管庫の暗号化ボリューム二〇二六年度版第二巻.hc", "Enter password for データ保管庫の暗号化ボ\u2026六年度版第二巻.hc" },
+                // As KeePass reads the title without a UTF-8 locale.
+                new[] { "/tmp/tt/v/Projects 2026/Clients and contracts/Archive/vault.hc", "Enter password for /tmp/tt/v/Projects 2026/Client???/vault.hc" },
+                new[] { "/tmp/tt/v/Company confidential backup volume 2026.hc", "Enter password for Company confidenti???up volume 2026.hc" },
+            };
+            foreach (string[] pair in recorded)
+            {
+                Check(XDoToolProbe.TitleNamesVolume(pair[1], pair[0]), "password window: " + pair[1]);
+                foreach (string other in new[] { "VeraCrypt", "Security token password/PIN required", "Administrator privileges required", "", null })
+                {
+                    Check(!XDoToolProbe.TitleNamesVolume(other, pair[0]), "other VeraCrypt window: " + other + ", volume " + pair[0]);
+                }
+            }
+
+            Check(XDoToolProbe.TitleNamesVolume("Enter password for /dev/sdb1", "/dev/sdb1"), "device");
+            Check(XDoToolProbe.TitleNamesVolume("/home/\u2026/vault.hc のパスワードを入力", "/home/user/Documents/vault.hc"), "text after the path (translations)");
+            Check(!XDoToolProbe.TitleNamesVolume("Enter password for /tmp/tt/v/a.hc", "/tmp/tt/v/b.hc"), "another volume");
+            foreach (string volume in new[] { "/home/user/token", "/home/user/PIN", "/home/user/Security-required" })
+            {
+                Check(!XDoToolProbe.TitleNamesVolume("Security token password/PIN required", volume), "file name made of words of another title: " + volume);
+            }
+
+            Check(!XDoToolProbe.TitleNamesVolume("Enter password for Company confidenti\u2026up volume 2026.hc", "/tmp/tt/v/Company confidential backup volume 2025.hc"), "another volume, shortened title");
+            foreach (string visible in new[] { "Company different\u2026archive 2026.hc", "Company confidenti\u2026archive 2026.hc", "Company different\u2026up volume 2026.hc" })
+            {
+                Check(!XDoToolProbe.TitleNamesVolume("Enter password for " + visible, "/tmp/tt/v/Company confidential backup volume 2026.hc"), "other text next to the ellipsis: " + visible);
+            }
+
+            Check(XDoToolProbe.TitleNamesVolume("Enter password for Notes\u2026 and dra\u2026the book 2026.hc", "/home/user/Notes\u2026 and drafts of the book 2026.hc"), "ellipsis in the file name");
+            Check(XDoToolProbe.TitleNamesVolume("Enter password for Holiday photos and videos\u2026 \U0001F3D6 summer 2026.hc", "/home/user/Holiday photos and videos of the whole family \U0001F3D6 summer 2026.hc"), "character outside the basic plane");
+            Check(!XDoToolProbe.TitleNamesVolume("VeraCrypt", null) && !XDoToolProbe.TitleNamesVolume("VeraCrypt", ""), "no volume path");
+        }
+
         private static void Argon2Version()
         {
             var s = new MountSettings();
             s.Kdf = "Argon2id";
-            Throws<MountConfigurationException>(() => VeraCryptArguments.Build(s, "C:\\v", null, TargetPlatform.Windows, new Version(1, 26, 29)), "1.26.29");
-            Throws<MountConfigurationException>(() => VeraCryptArguments.Build(s, "C:\\v", null, TargetPlatform.Windows, new Version(1, 25, 9)), "1.25.9");
-            List<string> ok = VeraCryptArguments.Build(s, "C:\\v", null, TargetPlatform.Windows, new Version(1, 26, 30));
+            Throws<MountConfigurationException>(() => VeraCryptArguments.Build(s, "C:\\v", NoKeyFiles, TargetPlatform.Windows, new Version(1, 26, 29)), "1.26.29");
+            Throws<MountConfigurationException>(() => VeraCryptArguments.Build(s, "C:\\v", NoKeyFiles, TargetPlatform.Windows, new Version(1, 25, 9)), "1.25.9");
+            List<string> ok = VeraCryptArguments.Build(s, "C:\\v", NoKeyFiles, TargetPlatform.Windows, new Version(1, 26, 30));
             Check(ok.Contains("/hash") && ok.Contains("argon2id"), "1.26.30: " + Show(ok));
-            Check(VeraCryptArguments.Build(s, "C:\\v", null, TargetPlatform.Windows, null).Contains("argon2id"), "unknown version: VeraCrypt decides");
-            Check(VeraCryptArguments.Build(s, "/v", null, TargetPlatform.Unix, null).Contains("--hash=argon2id"), "Linux");
+            Check(VeraCryptArguments.Build(s, "C:\\v", NoKeyFiles, TargetPlatform.Windows, null).Contains("argon2id"), "unknown version: VeraCrypt decides");
+            Check(VeraCryptArguments.Build(s, "/v", NoKeyFiles, TargetPlatform.Unix, null).Contains("--hash=argon2id"), "Linux");
 
             try
             {
-                VeraCryptArguments.Build(s, "C:\\v", null, TargetPlatform.Windows, new Version(1, 26, 29));
+                VeraCryptArguments.Build(s, "C:\\v", NoKeyFiles, TargetPlatform.Windows, new Version(1, 26, 29));
             }
             catch (MountConfigurationException ex)
             {
@@ -679,17 +725,17 @@ namespace KeePassVeraCryptMount.Tests
             }
 
             s.Kdf = string.Empty; // Autodetection (also finds Argon2 volumes) works with every version
-            Check(!VeraCryptArguments.Build(s, "C:\\v", null, TargetPlatform.Windows, new Version(1, 26, 29)).Contains("/hash"), "auto");
+            Check(!VeraCryptArguments.Build(s, "C:\\v", NoKeyFiles, TargetPlatform.Windows, new Version(1, 26, 29)).Contains("/hash"), "auto");
         }
 
         private static void KdfListMatchesVeraCrypt()
         {
-            // VeraCrypt 1.26.31 password dialog, PRF list (Windows: Mount.c / Linux: VolumePasswordPanel).
+            // VeraCrypt 1.26.31 for Windows, KDF list of the password dialog (Mount.c, get_kdf_name).
             string[] veraCrypt = { "Autodetection", "SHA512-PBKDF2", "Whirlpool-PBKDF2", "SHA256-PBKDF2", "BLAKE2S-PBKDF2", "STREEBOG-PBKDF2", "Argon2" };
             string[] plugin = KdfAlgorithms.All.Where(k => !k.RemovedInVeraCrypt126).Select(k => k.ToString()).ToArray();
             SameList(veraCrypt, plugin, "names and order");
 
-            // Values stored by 1.0.7 are still read (field veracrypt.option.pkcs5).
+            // Values stored by 1.0.x (field veracrypt.option.pkcs5).
             foreach (string old in new[] { "", "HMAC-SHA-512", "HMAC-Whirlpool", "HMAC-SHA-256", "HMAC-RIPEMD-160", "HMAC-Streebog" })
             {
                 Check(KdfAlgorithms.FromStoredValue(old) != null, "1.0.7 value: " + old);
@@ -707,7 +753,7 @@ namespace KeePassVeraCryptMount.Tests
                 var settings = new MountSettings { AutoType = enabled };
                 foreach (Version version in new[] { null, new Version(1, 19), new Version(1, 20), new Version(1, 26, 31) })
                 {
-                    var args = VeraCryptArguments.Build(settings, volume, null, TargetPlatform.Windows, version);
+                    var args = VeraCryptArguments.Build(settings, volume, NoKeyFiles, TargetPlatform.Windows, version);
                     SameList(new[] { "/q", "background", "/v", volume }, args, "Windows, Auto-Type " + enabled);
                 }
             }
@@ -719,7 +765,7 @@ namespace KeePassVeraCryptMount.Tests
             foreach (bool enabled in new[] { false, true })
             {
                 var settings = new MountSettings { AutoType = enabled };
-                var args = VeraCryptArguments.Build(settings, volume, null, TargetPlatform.Unix, null);
+                var args = VeraCryptArguments.Build(settings, volume, NoKeyFiles, TargetPlatform.Unix, null);
                 SameList(new[] { "--background-task", volume }, args, "Unix, Auto-Type " + enabled);
             }
         }
@@ -735,9 +781,9 @@ namespace KeePassVeraCryptMount.Tests
             // and stays stored in the entry for Windows (the dialog keeps the hidden value).
             var s = new MountSettings();
             s.Label = new string('x', 40);
-            List<string> unix = VeraCryptArguments.Build(s, "/v", null, TargetPlatform.Unix, null);
+            List<string> unix = VeraCryptArguments.Build(s, "/v", NoKeyFiles, TargetPlatform.Unix, null);
             Check(unix.All(a => !a.Contains("label")), "no label on Linux: " + Show(unix));
-            Throws<MountConfigurationException>(() => VeraCryptArguments.Build(s, "C:\\v", null, TargetPlatform.Windows, null), "too long on Windows");
+            Throws<MountConfigurationException>(() => VeraCryptArguments.Build(s, "C:\\v", NoKeyFiles, TargetPlatform.Windows, null), "too long on Windows");
         }
 
         // ------------------------------------------------------------------ update check
@@ -757,7 +803,7 @@ namespace KeePassVeraCryptMount.Tests
                 "The description in Tools > Plugins does not match the requested build");
         }
 
-        // ------------------------------------------------------------------ test database for the end-to-end test
+        // ------------------------------------------------------------------ test database for the GUI tests
 
         private static int MakeTestDatabase(string[] args)
         {

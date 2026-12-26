@@ -26,20 +26,20 @@
 // KeePassVeraCryptMountExt.cs - the plugin class KeePass loads (menus, shortcut, dialogs)
 // -------------------------------------------------------------------------------------------------
 // KEEPASS PLUGIN RULES (do not change the names)
-//   KeePass looks for the type "<AssemblyName>.<AssemblyName>Ext" deriving from KeePass.Plugins.
-//   Plugin: assembly/file KeePassVeraCryptMount(.dll/.plgx), namespace KeePassVeraCryptMount,
-//   class KeePassVeraCryptMountExt.
+//   KeePass looks for the type "<AssemblyName>.<AssemblyName>Ext", derived from its class Plugin:
+//   assembly/file KeePassVeraCryptMount(.dll/.plgx), namespace KeePassVeraCryptMount, class
+//   KeePassVeraCryptMountExt.
 //
-// USER INTERFACE (menu items and Ctrl+M as since 1.0.6)
+// USER INTERFACE
 //   * Tools > "VeraCrypt Mount Plugin Options...": VeraCryptOptionsForm.
 //   * Entry context menu, first item "Mount volume" (with "..." when the dialog will be shown):
 //     visible for one selected entry that has mount settings, see MountMenuItemState. If the
 //     VeraCrypt program is not found, clicking it says where to set the path (MountController).
-//   * No icon of its own: the menu items show none, and SmallIcon is not overridden, so KeePass'
-//     Plugins dialog shows its standard plugin icon, as for every plugin without an icon.
 //   * Ctrl+M: always opens the mount dialog for the selected entry, also for entries without
 //     settings. Implemented as a second, invisible context menu item that only carries the
 //     shortcut (WinForms processes shortcuts of invisible items of the list's context menu).
+//   * No icon of its own: SmallIcon is not overridden, so KeePass' Plugins dialog shows its
+//     standard plugin icon.
 //
 // UPDATE CHECK (update-check build only: compiled with UPDATE_CHECK, see docs/MAINTAINING.md)
 //   UpdateUrl gives KeePass the address of version-info.txt in the repository. KeePass reads that
@@ -52,19 +52,6 @@
 //   Mount settings are saved through SaveIfChanged only: nothing is written if nothing changed;
 //   otherwise a history backup is created first (like KeePass' own entry editor), then the entry is
 //   updated and its database marked as modified. The user saves the database as usual.
-//
-// HISTORY
-//   1.0.x: dialog changes were only saved with "Apply"; "Mount" used the old saved settings; the
-//          active database was assumed; the Ctrl+M item's Click handler was not removed on exit;
-//          an UpdateUrl pointed to the original project's version file; the mount item was
-//          disabled with an error icon while VeraCrypt was not found (without saying why); menus
-//          and the Plugins dialog showed a VeraCrypt logo.
-//   2.0.0 (2026-11): "Mount" saves and mounts what the dialog shows, "Apply" saves immediately;
-//          the database that contains the entry is used; all handlers removed on exit; no
-//          UpdateUrl (no server is contacted); unexpected exceptions are shown as a message
-//          instead of reaching KeePass; no icon of its own; the mount item always enabled.
-//   2.0.1 (2026-12): unexpected exceptions in the options dialog are also shown as a message;
-//          UpdateUrl in the update-check build.
 // =================================================================================================
 
 namespace KeePassVeraCryptMount
@@ -84,8 +71,6 @@ namespace KeePassVeraCryptMount
         private ToolStripMenuItem mnuToolsVeraCryptOptions;
         private MountMenuItemState mountMenuItemState;
         private MountController mountController;
-
-        // No SmallIcon: see the header above.
 
 #if UPDATE_CHECK
         // Update-check build only: see UPDATE CHECK in the header above.
@@ -135,17 +120,7 @@ namespace KeePassVeraCryptMount
         {
             // KeePass unloads plugins before it saves its configuration: undo temporary settings first.
             TypingSafeguards.Restore();
-
-            if (this.pluginHost == null)
-            {
-                return;
-            }
-
-            if (this.mountController != null)
-            {
-                this.mountController.Dispose();
-                this.mountController = null;
-            }
+            this.mountController.Dispose();
 
             this.pluginHost.MainWindow.ToolsMenu.DropDownItems.Remove(this.mnuToolsVeraCryptOptions);
             this.mnuToolsVeraCryptOptions.Click -= this.OnVeraCryptOptionsMenuItemClicked;
@@ -231,11 +206,6 @@ namespace KeePassVeraCryptMount
 
         private void SaveIfChanged(PwEntry entry, PwDatabase database, MountSettings settings)
         {
-            if (settings == null)
-            {
-                return;
-            }
-
             // Try on a copy first, so that a history backup is only created for a real change.
             PwEntry probe = entry.CloneDeep();
             if (!settings.WriteTo(probe))
